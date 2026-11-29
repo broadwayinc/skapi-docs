@@ -23,7 +23,7 @@ Only users of the project. Admins (access group `90` to `99`) and the project ow
 
 - Each message counts once when it is sent, whether it goes to a user or to a group, and whether or not anyone receives it (a message to a user who is not connected still counts).
 - Messages the SDK sends together to a busy group still count one by one. When only some of them fit, the first ones that fit are delivered and the rest are not.
-- WebRTC calls ([`connectRTC()`](/realtime/webRTC.md)) are not counted: a call needs many signals to connect.
+- WebRTC calls ([`connectRTC()`](/realtime/webRTC.md)) are not counted: a call needs many signals to connect. With **Messages per User** set to `0`, users cannot start calls either, or add and remove what a call carries; they can still answer a call an admin or the owner starts. See [Calls](#calls).
 - A notification counts only when it is sent. Without `config.always`, a notification is sent only when the recipient is not connected, so a message to a connected user uses no notification.
 - The count starts over every minute.
 
@@ -38,6 +38,7 @@ Only users of the project. Admins (access group `90` to `99`) and the project ow
 | Messages set to `0` | `This project does not allow users to send realtime messages.` | The message is not delivered. |
 | Over the notification limit | `Limit reached: a user can send 5 notifications a minute. The notification was not sent.` | The message is delivered, without its notification. |
 | Notifications set to `0` | `This project does not allow users to send notifications. The notification was not sent.` | The message is delivered, without its notification. |
+| Messages set to `0`, a user starts a call | `This project does not allow users to start calls.` | The call does not ring. |
 
 ```js
 skapi.connectRealtime((rt) => {
@@ -48,6 +49,12 @@ skapi.connectRealtime((rt) => {
     // ...
 });
 ```
+
+## Calls
+
+A call offer carries `meta`, which the receiving app reads, so with **Messages per User** set to `0` the server refuses every call offer a user sends: the call does not ring, and the caller's RealtimeCallback receives `{ type: 'error', message: 'This project does not allow users to start calls.' }`. The same offer is sent to add or remove something during a call (a screen share, a data channel), so a user cannot change what a call carries either.
+
+Answering, connecting and hanging up still work, so a user can take a call that an admin or the owner starts. Any other limit leaves calls alone.
 
 ## Telling Users Apart
 

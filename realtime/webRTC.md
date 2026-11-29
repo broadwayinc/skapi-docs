@@ -471,6 +471,8 @@ if (rt.type === 'rtc:closed' && receiver?.sender_cid === rt.sender_cid) {
 }
 ```
 
+When the project owner has set **Messages per User** to `0`, users cannot start calls: the call does not ring, and the caller's RealtimeCallback receives an `error` with `This project does not allow users to start calls.` Admins and the owner still can, and users can answer them. See [Send Limits](/realtime/limits.md#calls).
+
 `rt.hangup()` on the answering side rejects. The caller sees a `connectionstatechange` event with `closed`; its `call.connection` never resolves. With `ringTimeout`, a call nobody answers raises `ringtimeout` and closes the same way.
 
 ## The relay
