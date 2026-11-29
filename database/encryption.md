@@ -103,13 +103,19 @@ memorable string, but the password remains the floor for anyone who does not.
 ## Turning it on
 
 ::: warning Users who log in with OpenID cannot use encryption
-An OpenID user ([`openIdLogin()`](/authentication/openid-login.md)) never sets a password: their
-account password is created by Skapi. A key made from it would not protect anything from the
-provider, so their encryption stays locked with the reason `OPENID_UNSUPPORTED`. On an app
+An OpenID user ([`openIdLogin()`](/authentication/openid-login.md)) signs in through the provider,
+not with a password of their own: the password of an OpenID sign-in is created by Skapi. A key
+made from it would not protect anything from the provider, so their encryption stays locked with
+the reason `OPENID_UNSUPPORTED`. On an app
 with encryption on, that means an OpenID user **cannot save records with
 `access_group: 'private'`** (the save fails with `ENCRYPTION_LOCKED`), and encrypted records
 shared with them read as `data: null`. Their other records work as usual. If your app offers
 OpenID login, do not rely on private records for those users.
+
+From SDK 2.8.0, `openIdLogin()` on other apps signs in with a short-lived sign-in proof instead of
+a password. On an app with encryption on it keeps the previous sign-in, because the encryption
+keys are tied to that password, so nothing above changes for these apps. See
+[How openIdLogin() Signs the User In](/authentication/openid-login.md#how-openidlogin-signs-the-user-in).
 :::
 
 ```js
@@ -876,8 +882,9 @@ genuinely what you want.
 
 ## Other limits worth knowing
 
-- **OpenID accounts cannot use encryption.** Their "password" is minted by the skapi backend,
-  so a key derived from it gives no confidentiality against the provider. Those sessions
+- **OpenID accounts cannot use encryption.** The "password" of an OpenID sign-in is minted by
+  the skapi backend, so a key derived from it gives no confidentiality against the provider. On an
+  app with encryption on, `openIdLogin()` keeps that password sign-in in SDK 2.8.0 as well. Those sessions
   stay locked, with reason `OPENID_UNSUPPORTED`: they cannot save private records (the save
   fails with `ENCRYPTION_LOCKED`), and encrypted records shared with them read as `data: null`.
 - **Admin-created accounts** start on a provider-issued password. That password should be

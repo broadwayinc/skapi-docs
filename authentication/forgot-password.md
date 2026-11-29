@@ -15,6 +15,10 @@ For more info on email verification, see [E-Mail Verification](/user-account/ema
 Resetting the password does not turn off [two-step login](/authentication/mfa.md). A user who lost their authenticator app needs an admin to turn it off with [`disableUserMFA()`](/admin/account.md#turning-off-a-user-s-mfa).
 :::
 
+:::info OpenID users
+A user who signed up through an OpenID provider can set a password of their own the same way, with the account's e-mail. The password works next to OpenID sign-in only when the reset code went to the e-mail the OpenID provider shares, and the app needs Skapi SDK 2.8.0 or newer for that. Otherwise the account's existing sessions stop being renewed, so the user signs in again, and the next OpenID sign-in from 2.8.0 takes the account over again: that replaces the password and signs the account out on every device. See [Setting a Password of Their Own](/authentication/openid-login.md#setting-a-password-of-their-own).
+:::
+
 ## Step 1: Request Verification Code
 
 Use the [`forgotPassword()`](/api-reference/authentication/README.md#forgotpassword) method to request a verification code.

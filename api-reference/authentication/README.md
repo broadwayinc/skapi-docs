@@ -403,6 +403,14 @@ resetPassword(
 ): Promise<'SUCCESS: New password has been set.'>
 ```
 
+On an account that signs in with OpenID, the new password works next to OpenID sign-in only when the
+reset code went to the e-mail the OpenID provider shares. Otherwise the account's existing sessions
+stop being renewed, so the user signs in again, and the next OpenID sign-in from 2.8.0 takes the
+account over again: that replaces the password and signs the account out on every device. If the
+account's e-mail is not the one the provider shares, that sign-in first asks to merge
+(`ACCOUNT_EXISTS`). See
+[Setting a Password of Their Own](/authentication/openid-login.md#setting-a-password-of-their-own).
+
 ## openIdLogin
 
 ```ts
@@ -410,7 +418,7 @@ openIdLogin(
     params: SubmitEvent | {
         token: string; // ID/Access token fetched from OpenID API service
         id: string; // OpenID Logger ID registered in the project page.
-        merge?: boolean | string[] // When true, merges with the previous account whose original login ID matches this OpenID account's. When string[] is given, account is merged with the specified OpenID attribute values. Never matches through an email login alias.
+        merge?: boolean | string[] // When true, merges with the previous account whose original login ID matches this OpenID account's. When string[] is given, account is merged with the specified OpenID attribute values. Never matches through an email login alias. Merging replaces the account's password.
 
         /**
          * Per-call e-mail template override.
@@ -431,7 +439,7 @@ openIdLogin(
 ```ts
 {
     code: "ACCOUNT_EXISTS";
-    message: "The account already exists."; // This occurs when the user's OpenID unique ID has already been registered through a basic signup.
+    message: "The account already exists."; // This occurs when the user's OpenID unique ID has already been registered through a basic signup and 'merge' was not set. Ask the user, then call again with 'merge'. From 2.8.0 the server sends this error directly.
 }
 |
 {
@@ -440,10 +448,67 @@ openIdLogin(
 }
 |
 {
+    code: "INVALID_REQUEST";
+    message: "The OpenID sign-in could not be completed. Please try again."; // 2.8.0 and newer: the short-lived sign-in proof was refused or expired (it is valid for 5 minutes). Start the OpenID sign-in again.
+}
+|
+{
+    code: "INVALID_REQUEST";
+    message: "The account changed during the OpenID sign-in. Please try again."; // 2.8.0 and newer: the account changed while the sign-in was being completed, for example a password reset finished at the same moment. Signing in again works.
+}
+|
+{
+    code: "INVALID_REQUEST";
+    message: "This account signs in with its password and an authenticator app code. Sign in with the password."; // 2.8.0 and newer: the account has both a password of its own and an authenticator app (MFA) turned on.
+}
+|
+{
+    code: "INVALID_REQUEST";
+    message: "The OpenID provider has not verified this e-mail."; // 2.8.0 and newer: the logger identifies users by e-mail (its Username Key is 'email') and the provider says the user's e-mail is not verified.
+}
+|
+{
+    code: "INVALID_REQUEST";
+    message: "This account has its own password. Update the app to the latest Skapi SDK to sign in with OpenID, or sign in with the password."; // SDK 2.7.0 and older: the account holds a password of its own, set with a password reset.
+}
+|
+{
+    code: "MFA_REQUIRED";
+    message: "A code from the authenticator app is required to sign in. Call verifyMFA() with the code."; // The account has two-step login on. Call verifyMFA() with the code from the authenticator app.
+}
+|
+{
     code: "EXISTS";
     message: "The login ID of this OpenID account is already used by another account."; // This occurs, with or without 'merge', when the OpenID login ID is the email login another account of the project was GRANTED by verifying that address, and in the rare case where an unproven email login on another account cannot be removed safely.
 }
 ```
+
+From 2.8.0 no password reaches the app: the server checks the provider's token and the account, and
+the SDK signs in with a short-lived sign-in proof (valid for 5 minutes, for that one account) instead
+of a password the server made for the account. The parameters and the return value are unchanged.
+Accounts with an authenticator app, and apps created with the `encryption` option, keep the previous
+sign-in, so an account with two-step login on still rejects with `MFA_REQUIRED` and
+[`verifyMFA()`](#verifymfa) finishes it. Blocked, disabled and unconfirmed accounts are refused as
+before. See [How openIdLogin() Signs the User In](/authentication/openid-login.md#how-openidlogin-signs-the-user-in).
+
+Existing OpenID accounts, including ones created or merged by older SDKs, are moved to the new
+sign-in on their first OpenID sign-in from 2.8.0. That one time, the account is signed out on its
+other devices. An authenticator app the user set up stays on. Only an account taken over through a
+merge, or one that was not proven to belong to the user, gets its authenticator app turned off. See
+[Existing Accounts](/authentication/openid-login.md#existing-accounts).
+
+With `merge`, the account's password is replaced, as before. From 2.8.0 the merge also signs the
+account out on every device, turns off an authenticator app left on the account (the user can set one
+up again once signed in), and if the account's e-mail is not the e-mail the OpenID provider shares,
+that e-mail stops counting as verified (the user can verify it again once signed in). A new account created by an OpenID sign-in from 2.8.0
+gets its e-mail marked verified only when the provider says the e-mail is verified, or does not say
+otherwise. After a merge
+the user can give the account a password of their own with a
+[password reset](/authentication/openid-login.md#setting-a-password-of-their-own). That password
+works next to OpenID sign-in only when the reset code went to the e-mail the OpenID provider shares.
+Otherwise the account's existing sessions stop being renewed, so the user signs in again, and the
+next OpenID sign-in takes the account over again: it replaces that password and signs the account
+out on every device.
 
 `merge` matches an existing account by its original login identifier: the value it was created with,
 its `username` if it has one, otherwise the email it signed up with. It never matches through an email

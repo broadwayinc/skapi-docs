@@ -7,9 +7,10 @@ Skapi supports OpenID authentication through configurable OpenID Loggers.
 OpenID is an authentication standard that lets users sign in with an identity provider (for example, Google) instead of creating a separate password for every app.
 
 ::: warning OpenID users and client-side encryption
-OpenID users cannot use [client-side encryption](/database/encryption.md#turning-it-on): their
-account password is created by Skapi, so it cannot protect their data from the provider. On an
-app created with the `encryption` option, they cannot save private records.
+OpenID sign-ins cannot use [client-side encryption](/database/encryption.md#turning-it-on): the
+user proves who they are through the provider, not with a password of their own, so there is no
+password to protect their data from the provider. On an app created with the `encryption`
+option, they cannot save private records.
 :::
 
 ## Login with OpenID Profile
@@ -239,6 +240,45 @@ Then call [`openIdLogin(event?: SubmitEvent | params): Promise<{ userProfile: Us
 </script>
 ```
 
+## How openIdLogin() Signs the User In
+
+From Skapi SDK 2.8.0 (skapi-js, and the Python, Kotlin/Java and Swift SDKs), no password reaches your app. Skapi checks the provider's token and the account, then gives the SDK a short-lived sign-in proof: it is valid for 5 minutes and works only for that one account. The SDK signs in with it, and the login tokens come straight to your app.
+
+Before 2.8.0, Skapi sent the app a password made for the account, and the SDK signed in with it. That password never changed, so anyone who saw it once could sign in as the user without the provider.
+
+The parameters and the return value of [`openIdLogin()`](/api-reference/authentication/README.md#openidlogin) are the same as before, so updating the SDK is all it takes.
+
+### Existing Accounts
+
+Existing OpenID accounts, including ones created by older SDKs, are moved to the new sign-in on their first OpenID sign-in from 2.8.0. That one time, the account is signed out on its other devices. An authenticator app the user set up stays on. Only an account taken over through a [merge](#merging-an-openid-account-with-a-previous-account), or one that was not proven to belong to the user, gets its authenticator app turned off.
+
+If the sign-in proof is refused or has expired, for example because the device clock or a slow network delayed it past 5 minutes, `openIdLogin()` rejects with `INVALID_REQUEST` and `The OpenID sign-in could not be completed. Please try again.` Start the OpenID sign-in again to get a new token from the provider.
+
+If the account changes while the sign-in is being completed, for example a password reset finishes at the same moment, `openIdLogin()` rejects with `INVALID_REQUEST` and `The account changed during the OpenID sign-in. Please try again.` Signing in again works.
+
+Blocked, disabled and unconfirmed accounts are refused exactly as before.
+
+When an OpenID sign-in from 2.8.0 creates a new account, its e-mail is marked verified only when the provider says the e-mail is verified, or does not say otherwise. If the provider says the e-mail is not verified and the logger does not identify users by e-mail, the account's e-mail starts unverified and the user can [verify it](/user-account/email-verification.md) once signed in.
+
+When the logger identifies users by e-mail (its **Username Key** is `email`) and the provider says the user's e-mail is not verified, `openIdLogin()` from 2.8.0 rejects with `INVALID_REQUEST` and `The OpenID provider has not verified this e-mail.` The user verifies the e-mail with the provider, then signs in again.
+
+Two kinds of sign-in keep the previous way, where the SDK signs in with the password Skapi made for the account:
+
+- **Accounts with an authenticator app.** The new sign-in would skip the code, so for an account with [two-step login](/authentication/mfa.md) turned on, `openIdLogin()` rejects with `MFA_REQUIRED` and [`verifyMFA()`](/api-reference/authentication/README.md#verifymfa) finishes the login, as before. An account that has both a password of its own and an authenticator app cannot use OpenID sign-in: `openIdLogin()` fails with `INVALID_REQUEST` and `This account signs in with its password and an authenticator app code. Sign in with the password.`
+- **Apps with record encryption.** On an app created with the [`encryption`](/database/encryption.md#turning-it-on) option, `openIdLogin()` signs in as it did before 2.8.0. Nothing changes for these apps.
+
+### Setting a Password of Their Own
+
+A user who signed up through an OpenID provider can also set a password of their own with the normal [password reset](/authentication/forgot-password.md): [`forgotPassword()`](/api-reference/authentication/README.md#forgotpassword) with the account's e-mail, then [`resetPassword()`](/api-reference/authentication/README.md#resetpassword). The reset code goes to the account's verified e-mail. This works when the logger's **Username Key** is `email`, as in the Google example above, so that the account's e-mail is its login ID.
+
+A password reset whose code went to the e-mail the OpenID provider shares keeps working next to OpenID sign-in: the user can sign in either way.
+
+After a password reset whose code did not go to that e-mail, the account's existing sessions stop being renewed, so the user signs in again. The next OpenID sign-in from Skapi SDK 2.8.0 takes the account over again: it replaces that password and signs the account out on every device. If the account's e-mail is not the one the provider shares, that sign-in first asks to merge (`ACCOUNT_EXISTS`). See [Merging an OpenID Account with a Previous Account](#merging-an-openid-account-with-a-previous-account).
+
+### Older SDKs
+
+Apps on Skapi SDK 2.7.0 or older still sign in with OpenID as before, except on an account that holds a password of its own after a [password reset](#setting-a-password-of-their-own). There `openIdLogin()` fails with `INVALID_REQUEST` and `This account has its own password. Update the app to the latest Skapi SDK to sign in with OpenID, or sign in with the password.` The user can sign in with [`login()`](/api-reference/authentication/README.md#login) and their password, or the app can update its SDK.
+
 ## Merging an OpenID Account with a Previous Account
 
 In some cases, you may want to merge a user's OpenID account with an existing account. Accounts created by admins are merged like any other account that matches (see below which accounts match): an account made with [`createAccount()`](/api-reference/admin/README.md#createaccount), or an invited account once its invitation is accepted. A matching account that is still waiting for its signup confirmation, or whose invitation has not been accepted yet, cannot be merged: `openIdLogin()` fails with `INVALID_REQUEST` and `The account needs to be confirmed.`, with or without `merge`.
@@ -252,8 +292,16 @@ For example, to merge and also copy the user's "name" attribute:
 skapi.openIdLogin({ id: 'by_skapi', token: ACCESS_TOKEN, merge: ["name"] });
 ```
 
-:::danger
-After a merge, the user can no longer log in with a password. This action cannot be undone.
+:::warning What happens to the account's password
+A merge replaces the account's password, as before, and the old password no longer works. From Skapi SDK 2.8.0 the merge also:
+
+- signs the account out on every device.
+- turns off an authenticator app ([two-step login](/authentication/mfa.md)) left on the account. The user can set one up again once signed in.
+- stops counting the account's e-mail as verified if it is not the e-mail the OpenID provider shares. The user can verify it again once signed in.
+
+An account that was merged through Skapi SDK 2.7.0 or older is treated like any other [existing account](#existing-accounts): its first OpenID sign-in from 2.8.0 signs it out on its other devices once, and an authenticator app the user set up stays on.
+
+After a merge, the user can give the account a password of their own with a [password reset](#setting-a-password-of-their-own). That password works next to OpenID sign-in only when the reset code went to the e-mail the OpenID provider shares. Otherwise the next OpenID sign-in takes the account over again.
 :::
 
 Merge only matches the account whose original login identifier is the OpenID account's login ID, for
