@@ -57,6 +57,12 @@ skapi.grantAccess(
 ```
 :::
 
+#### When a new access group takes effect
+
+A user's login token carries the access group it was issued with, and a token lasts up to a day. A **lower** access group still applies within a minute: the server refuses the old token with `TOKEN_OUTDATED`, and the SDK refreshes the login and sends the request again by itself, so the user carries on with the new access group (SDK 2.8.0 and later; with an older SDK, the user has to sign in again). Realtime messages the user sends are labelled with the new access group at once. See [Trusting the Sender](/realtime/trust.md).
+
+A **higher** access group is used once the user's login next refreshes, at most a day later, or at once if they sign in again.
+
 
 ### In the dashboard
 
@@ -338,7 +344,7 @@ skapi.blockAccount(
 });
 ```
 
-Once an account is blocked, the user will not be able to log in to the project.
+Once an account is blocked, the user will not be able to log in to the project. A user who is already signed in is refused within a minute too, on every request and realtime message, with `INVALID_REQUEST` and `The account has been blacklisted.` Unblocking lets them carry on with the same login.
 
 An admin in access groups `90` ~ `98` can block only accounts whose access group is lower than their own.
 Any other account is refused with `INVALID_REQUEST` and `No access to modify admin.`, and nothing is
