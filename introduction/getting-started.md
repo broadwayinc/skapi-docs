@@ -173,7 +173,7 @@ skapi.getConnectionInfo().then(info => {
         // Only when Skapi was created with the `encryption` option and a user is signed in:
         encryption_recovery: {
             code: "GDQ9-0MZS-X7AV-6YG5-8Z76-4CJ1-PWG0", // The user's encryption recovery code, on the first call
-                                                    // after their first login with encryption on; null after that
+                                                    // after their first sign-in with encryption on; null after that
             message: "This is your encryption recovery code. Save it now: it is shown only this once. ..."
         }
     }
@@ -209,7 +209,7 @@ skapi.getConnectionInfo().then(info => {
         // Only when Skapi was created with the `encryption` option and a user is signed in:
         encryption_recovery: {
             code: "GDQ9-0MZS-X7AV-6YG5-8Z76-4CJ1-PWG0", // The user's encryption recovery code, on the first call
-                                                    // after their first login with encryption on; null after that
+                                                    // after their first sign-in with encryption on; null after that
             message: "This is your encryption recovery code. Save it now: it is shown only this once. ..."
         }
     }

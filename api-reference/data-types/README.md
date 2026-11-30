@@ -168,7 +168,7 @@ type ConnectionInfo = {
     ai_agent: string;
     // Only with the `encryption` option and a signed-in user. `code` is the user's
     // encryption recovery code on the FIRST call after it was created (their first
-    // password login with encryption on), and null on every call after that.
+    // sign-in with encryption on, by password or OpenID), and null on every call after that.
     // `message` says what to do. See /database/encryption.md#encryption-recovery-codes
     encryption_recovery?: {
         code: string | null;

@@ -405,10 +405,12 @@ resetPassword(
 
 On an account that signs in with OpenID, the new password works next to OpenID sign-in only when the
 reset code went to the e-mail the OpenID provider shares. Otherwise the account's existing sessions
-stop being renewed, so the user signs in again, and the next OpenID sign-in from 2.8.0 takes the
-account over again: that replaces the password and signs the account out on every device. If the
-account's e-mail is not the one the provider shares, that sign-in first asks to merge
-(`ACCOUNT_EXISTS`). See
+stop being renewed, so the user signs in again, and on an app without record encryption the next
+OpenID sign-in from 2.8.0 takes the account over again: that replaces the password and signs the
+account out on every device. If the account's e-mail is not the one the provider shares, that
+sign-in first asks to merge (`ACCOUNT_EXISTS`). On an app with record encryption, OpenID sign-in is
+refused after a reset (usually with `ACCOUNT_EXISTS`, which `merge` does not get past) and the user
+signs in with `login()` and the password. See
 [Setting a Password of Their Own](/authentication/openid-login.md#setting-a-password-of-their-own).
 
 ## openIdLogin
@@ -469,7 +471,7 @@ openIdLogin(
 |
 {
     code: "INVALID_REQUEST";
-    message: "This account has its own password. Update the app to the latest Skapi SDK to sign in with OpenID, or sign in with the password."; // SDK 2.7.0 and older: the account holds a password of its own, set with a password reset.
+    message: "This account has its own password. Update the app to the latest Skapi SDK to sign in with OpenID, or sign in with the password."; // SDK 2.7.0 and older: the account holds a password of its own, set with a password reset. Also on an app with record encryption, when that reset code went to the e-mail the provider shared at an earlier 2.8.0 OpenID sign-in on an app without encryption. Sign in with login().
 }
 |
 {
@@ -506,9 +508,10 @@ otherwise. After a merge
 the user can give the account a password of their own with a
 [password reset](/authentication/openid-login.md#setting-a-password-of-their-own). That password
 works next to OpenID sign-in only when the reset code went to the e-mail the OpenID provider shares.
-Otherwise the account's existing sessions stop being renewed, so the user signs in again, and the
-next OpenID sign-in takes the account over again: it replaces that password and signs the account
-out on every device.
+Otherwise the account's existing sessions stop being renewed, so the user signs in again, and on an
+app without record encryption the next OpenID sign-in takes the account over again: it replaces
+that password and signs the account out on every device. On an app with record encryption, OpenID
+sign-in is refused after the reset and the user signs in with the password.
 
 `merge` matches an existing account by its original login identifier: the value it was created with,
 its `username` if it has one, otherwise the email it signed up with. It never matches through an email
