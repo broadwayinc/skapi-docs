@@ -6,11 +6,10 @@ Skapi supports OpenID authentication through configurable OpenID Loggers.
 
 OpenID is an authentication standard that lets users sign in with an identity provider (for example, Google) instead of creating a separate password for every app.
 
-::: warning OpenID users and client-side encryption
-OpenID sign-ins cannot use [client-side encryption](/database/encryption.md#turning-it-on): the
-user proves who they are through the provider, not with a password of their own, so there is no
-password to protect their data from the provider. On an app created with the `encryption`
-option, they cannot save private records.
+::: tip OpenID users and client-side encryption
+[Client-side encryption](/database/encryption.md#turning-it-on) works for OpenID users with
+nothing extra to set up. On an app created with the `encryption` option, the SDK sets up and
+unlocks the user's encryption at their OpenID sign-in, exactly as it does for a password login.
 :::
 
 ## Login with OpenID Profile
@@ -265,7 +264,7 @@ When the logger identifies users by e-mail (its **Username Key** is `email`) and
 Two kinds of sign-in keep the previous way, where the SDK signs in with the password Skapi made for the account:
 
 - **Accounts with an authenticator app.** The new sign-in would skip the code, so for an account with [two-step login](/authentication/mfa.md) turned on, `openIdLogin()` rejects with `MFA_REQUIRED` and [`verifyMFA()`](/api-reference/authentication/README.md#verifymfa) finishes the login, as before. An account that has both a password of its own and an authenticator app cannot use OpenID sign-in: `openIdLogin()` fails with `INVALID_REQUEST` and `This account signs in with its password and an authenticator app code. Sign in with the password.`
-- **Apps with record encryption.** On an app created with the [`encryption`](/database/encryption.md#turning-it-on) option, `openIdLogin()` signs in as it did before 2.8.0. Nothing changes for these apps.
+- **Apps with record encryption.** On an app created with the [`encryption`](/database/encryption.md#turning-it-on) option, `openIdLogin()` signs in as it did before 2.8.0, and the SDK sets up and unlocks the user's encryption with that password. Nothing changes for these apps.
 
 ### Setting a Password of Their Own
 

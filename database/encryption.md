@@ -102,19 +102,11 @@ memorable string, but the password remains the floor for anyone who does not.
 
 ## Turning it on
 
-::: warning Users who log in with OpenID cannot use encryption
-An OpenID user ([`openIdLogin()`](/authentication/openid-login.md)) signs in through the provider,
-not with a password of their own: the password of an OpenID sign-in is created by Skapi. A key
-made from it would not protect anything from the provider, so their encryption stays locked with
-the reason `OPENID_UNSUPPORTED`. On an app
-with encryption on, that means an OpenID user **cannot save records with
-`access_group: 'private'`** (the save fails with `ENCRYPTION_LOCKED`), and encrypted records
-shared with them read as `data: null`. Their other records work as usual. If your app offers
-OpenID login, do not rely on private records for those users.
-
-From SDK 2.8.0, `openIdLogin()` on other apps signs in with a short-lived sign-in proof instead of
-a password. On an app with encryption on it keeps the previous sign-in, because the encryption
-keys are tied to that password, so nothing above changes for these apps. See
+::: tip Users who log in with OpenID
+Encryption works for OpenID users ([`openIdLogin()`](/authentication/openid-login.md)) with
+nothing extra to set up. On an app with encryption on, `openIdLogin()` signs in with the account's
+password, as it did before SDK 2.8.0, and the SDK sets up and unlocks the user's encryption with
+that password, exactly as for a password login. See
 [How openIdLogin() Signs the User In](/authentication/openid-login.md#how-openidlogin-signs-the-user-in).
 :::
 
@@ -708,6 +700,18 @@ if (skapi.getEncryptionStatus().status !== 'unlocked') {
 await skapi.changePassword({ current_password: currentPassword, new_password: next });
 ```
 
+Right after a page load, the device key may still be opening encryption by itself. `changePassword`
+waits for that to finish before it checks, so calling it early does not fail with a false
+`ENCRYPTION_LOCKED`.
+
+### Changes from two devices at once
+
+A password change, a new recovery code from `regenerateEncryptionRecoveryCode()`, and
+`unlockEncryptionWithRecoveryCode()` each update the user's keyring. When two devices do this at
+the same time, neither erases the other's change: each one reads the latest keyring right before
+it saves, keeps what the other device added, and applies only its own additions and removals. A
+wrap one device removed is never brought back by the other.
+
 ## The two hard trade-offs
 
 ### 1. A password reset destroys the data unless the user saved their encryption recovery code
@@ -867,6 +871,14 @@ Passing `password` is what makes this a one-time step. It re-seals the data unde
 password, so every later login, on any device, unlocks normally. Omit it and only the current
 session unlocks: the next login is locked all over again.
 
+`password` is checked first. Before anything is changed, the SDK asks the sign-in service whether
+it is the account's current password. When it is not, the call rejects with
+`INCORRECT_USERNAME_OR_PASSWORD` and `The password is not this account's current password.`, and
+nothing changes: the keyring, the saved recovery code and the session stay as they were, so a typo
+cannot leave the data sealed under a password nobody knows. Too many tries in a row reject with
+`REQUEST_EXCEED`. The check does not sign the user in again: the session, its tokens and your
+`onLogin` and `onUserUpdate` listeners are left alone.
+
 A used code has been in a clipboard and possibly a screenshot, so it is retired on use and the
 new one comes back in `encryptionRecoveryCode`.
 
@@ -882,11 +894,6 @@ genuinely what you want.
 
 ## Other limits worth knowing
 
-- **OpenID accounts cannot use encryption.** The "password" of an OpenID sign-in is minted by
-  the skapi backend, so a key derived from it gives no confidentiality against the provider. On an
-  app with encryption on, `openIdLogin()` keeps that password sign-in in SDK 2.8.0 as well. Those sessions
-  stay locked, with reason `OPENID_UNSUPPORTED`: they cannot save private records (the save
-  fails with `ENCRYPTION_LOCKED`), and encrypted records shared with them read as `data: null`.
 - **Admin-created accounts** start on a provider-issued password. That password should be
   changed before the user stores anything sensitive.
 - **Plain http does not work.** `crypto.subtle` requires a secure context, so a page served

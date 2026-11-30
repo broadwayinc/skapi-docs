@@ -103,6 +103,10 @@ next time it refreshes its login (within a day at most). If the project uses
 [client-side encryption](/database/encryption.md#encryption-recovery-codes), a reset
 also leaves the user's encrypted private data locked unless they saved their encryption
 recovery code.
+After the reset they sign in with the new password and pass that password with the code to
+[`unlockEncryptionWithRecoveryCode()`](/database/encryption.md#using-it-after-a-forgotten-password).
+The password is checked first: one that is not the account's current password is refused with
+`INCORRECT_USERNAME_OR_PASSWORD` and nothing changes.
 
 For more detailed information on all the parameters and options available with the [`resetPassword()`](/api-reference/authentication/README.md#resetpassword) method, 
 please refer to the API Reference below:
