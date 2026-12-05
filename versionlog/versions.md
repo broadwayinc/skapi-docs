@@ -1,6 +1,14 @@
 # Version History
 
-### Current version: 2.8.1
+### Current version: 2.9.0
+
+**2.9.0**
+
+Changes:
+
+- **`disableMFA()` needs proof.** Turning two-step login off now takes a current code from the authenticator app or the account's password: `disableMFA({ code })` or `disableMFA({ password })`, so a phone or computer left signed in cannot switch the second step off. A wrong code rejects with `INVALID_CODE`, a wrong password with `INCORRECT_USERNAME_OR_PASSWORD`, and two-step login stays on. The password is checked without touching the current login. In a session signed in with `openIdLogin()` the user gives a code (a password is refused). An account with two-step login off already answers `SUCCESS` without a check. **Breaking:** `disableMFA()` with neither rejects with `INVALID_PARAMETER`; add the user's code or password to the call. The same holds in the Python, Kotlin/Java and Swift SDKs of this version. See [Checking and turning it off](/authentication/mfa.md#checking-and-turning-it-off).
+- **`enableMFA()` can sign out other devices.** Pass the account's `password` with the code, `enableMFA({ code, password })`, and the account is signed out on every other device while this one stays logged in, so a phone or computer signed in before two-step login was on cannot carry on without the code. A wrong password rejects with `INCORRECT_USERNAME_OR_PASSWORD` and nothing changes. Without `password` it works as before. The same holds in the Python, Kotlin/Java and Swift SDKs of this version. See [Signing out other devices](/authentication/mfa.md#signing-out-other-devices).
+- **Docs: two-step login and OpenID accounts.** Every case of an OpenID account with an authenticator app is now on one page: when `openIdLogin()` asks for the code, when it refuses and the user signs in with the password, and what record encryption, merging and turning it off change. See [Two-step login and OpenID accounts](/authentication/mfa.md#two-step-login-and-openid-accounts).
 
 **2.8.1**
 

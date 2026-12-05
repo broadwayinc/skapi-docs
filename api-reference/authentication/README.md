@@ -236,15 +236,29 @@ Starts two-step login setup for the logged-in user. Follow it with [`enableMFA()
 enableMFA(
     params: SubmitEvent | {
         code: string; // The 6 digit code the authenticator app shows after scanning.
+        password?: string; // The account password. Given, the account is signed out on every other device; this one stays logged in.
     }
 ): Promise<'SUCCESS: MFA has been enabled.'>
 ```
+
+Turns two-step login on after [`setupMFA()`](#setupmfa). With `password`, the account is also signed out on every other device and this one stays logged in (an account that already has two-step login on keeps its devices). See [Signing out other devices](/authentication/mfa.md#signing-out-other-devices).
 
 #### Errors
 ```ts
 {
   code: 'INVALID_CODE'; // Nothing changed. Can be retried with the next code.
   message: 'Incorrect authenticator code.';
+}
+|
+{
+  code: 'INCORRECT_USERNAME_OR_PASSWORD'; // Nothing changed.
+  message: "The password is not this account's current password.";
+}
+|
+{
+  code: 'INVALID_REQUEST';
+  message: 'This session was signed in with an OpenID provider and has no password to check. Turn on MFA without "password".'
+    | 'Every session was signed out, but this one could not sign in again. MFA is still off: sign in and turn it on again.';
 }
 |
 {
@@ -261,10 +275,43 @@ enableMFA(
 ## disableMFA
 
 ```ts
-disableMFA(): Promise<'SUCCESS: MFA has been disabled.'>
+disableMFA(
+    params: SubmitEvent | {
+        code?: string; // A current 6 digit code from the authenticator app. Required unless 'password' is given.
+        password?: string; // The account password. Required unless 'code' is given.
+    }
+): Promise<'SUCCESS: MFA has been disabled.'>
 ```
 
-Turns two-step login off for the logged-in user. The next login takes the password alone.
+Turns two-step login off for the logged-in user, after checking a current code from the authenticator app or the account's password. The password is checked without touching the current login. When both are given, the code is used. An account with two-step login off already answers `SUCCESS` without a check. The next login takes the password alone. See [Checking and turning it off](/authentication/mfa.md#checking-and-turning-it-off).
+
+#### Errors
+```ts
+{
+  code: 'INVALID_CODE'; // Two-step login stays on. Can be retried with the next code.
+  message: 'Incorrect authenticator code.' | 'This authenticator code was already used. Wait for the next code.';
+}
+|
+{
+  code: 'INCORRECT_USERNAME_OR_PASSWORD'; // Two-step login stays on.
+  message: "The password is not this account's current password.";
+}
+|
+{
+  code: 'INVALID_REQUEST'; // A password given in a session signed in with openIdLogin() (that session may also answer INCORRECT_USERNAME_OR_PASSWORD): give a code.
+  message: 'This session was signed in with an OpenID provider and has no password to check. Give a current code from the authenticator app instead.';
+}
+|
+{
+  code: 'INVALID_PARAMETER';
+  message: 'A current code from the authenticator app ("code") or the account password ("password") is required to turn off MFA.' | '"code" should be the 6 digit code from the authenticator app.';
+}
+|
+{
+  code: 'REQUEST_EXCEED';
+  message: 'Too many attempts. Please try again later.';
+}
+```
 
 ## getMFAStatus
 

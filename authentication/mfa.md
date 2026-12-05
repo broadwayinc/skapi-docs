@@ -42,6 +42,10 @@ The user types the code the app now shows. [`enableMFA()`](/api-reference/authen
         Code from your authenticator app<br />
         <input name="code" inputmode="numeric" autocomplete="one-time-code" required />
     </label>
+    <label>
+        Password (signs you out on every other device)<br />
+        <input name="password" type="password" autocomplete="current-password" />
+    </label>
     <input type="submit" value="Turn on" />
 </form>
 ```
@@ -55,6 +59,21 @@ skapi.enableMFA({ code: '123456' }).then((res) => {
 :::
 
 A wrong code answers `INVALID_CODE` and nothing changes, so the user can try the next code. Calling `enableMFA()` without `setupMFA()` first answers `INVALID_REQUEST` (`Call setupMFA() first.`).
+
+### Signing out other devices
+
+Turning two-step login on is a good moment to make sure nobody else is still logged in: a phone or computer that was signed in before can still be. Pass the account's `password` with the code, and `enableMFA()` signs the account out on every other device while this one stays logged in:
+
+```js
+skapi.enableMFA({ code: '123456', password: 'the account password' });
+```
+
+- The password is checked first. A wrong password answers `INCORRECT_USERNAME_OR_PASSWORD` (`The password is not this account's current password.`) and nothing changes.
+- Other devices can no longer renew their login: they are logged out the next time the app is opened there, or when their current login runs out.
+- This device stays logged in with a new login. `onLogin` is called again with the same user.
+- Without `password`, other devices stay logged in.
+- A session signed in with `openIdLogin()` has no password of the account to give: turn two-step login on without `password` (with one, it answers `INVALID_REQUEST`).
+- An account that already has two-step login on (setting up a new phone, for example) keeps its other devices logged in.
 
 ## Logging in with a code
 
@@ -99,8 +118,7 @@ Things to know:
 - **3 minutes.** Call `verifyMFA()` within 3 minutes of `login()`. After that it answers `INVALID_REQUEST` (`The sign-in has expired. Call login() again.`).
 - **Same page.** The waiting login is kept in memory only, never saved. If the page reloads between the two steps, call `login()` again.
 - **Wrong code.** `INVALID_CODE` (`Incorrect authenticator code.`) can be retried with the next code. A code that was already used answers `INVALID_CODE` too: wait for the app to show a new one.
-- [`openIdLogin()`](/api-reference/authentication/README.md#openidlogin) works the same way: it rejects with `MFA_REQUIRED` when the account has two-step login on, and `verifyMFA()` finishes it (returning the `UserProfile` alone, without the `openid` value). From SDK 2.8.0, OpenID sign-in no longer needs a password, but that sign-in would skip the code, so for an account with an authenticator app Skapi keeps the previous sign-in and the code is asked for as before. An account that has both a password of its own (see [Setting a Password of Their Own](/authentication/openid-login.md#setting-a-password-of-their-own)) and an authenticator app cannot use OpenID sign-in: `openIdLogin()` fails with `INVALID_REQUEST` and `This account signs in with its password and an authenticator app code. Sign in with the password.` The user logs in with `login()`, the password and the code.
-- An existing OpenID account's first OpenID sign-in from SDK 2.8.0 keeps its authenticator app on (it only signs the account out on its other devices once, see [Existing Accounts](/authentication/openid-login.md#existing-accounts)). Only an account taken over through a [merge](/authentication/openid-login.md#merging-an-openid-account-with-a-previous-account) from SDK 2.8.0, or one that was not proven to belong to the user, gets its authenticator app turned off. The user can set one up again once signed in.
+- **OpenID sign-in.** [`openIdLogin()`](/api-reference/authentication/README.md#openidlogin) can ask for the code too. See [Two-step login and OpenID accounts](#two-step-login-and-openid-accounts) below for every case.
 
 ## Checking and turning it off
 
@@ -114,15 +132,63 @@ skapi.getMFAStatus().then(({ enabled }) => {
 
 [`disableMFA()`](/api-reference/authentication/README.md#disablemfa) turns it off. The next login takes the password alone.
 
-```js
-skapi.disableMFA().then((res) => {
+Turning it off needs proof, so that a phone or computer left signed in cannot switch the second step off: give a current code from the authenticator app (`code`) or the account's password (`password`).
+
+::: code-group
+
+```html [Form]
+<form onsubmit="skapi.disableMFA(event).then(r => alert(r)).catch(err => alert(err.message))">
+    <label>
+        Code from your authenticator app<br />
+        <input name="code" inputmode="numeric" autocomplete="one-time-code" required />
+    </label>
+    <input type="submit" value="Turn off" />
+</form>
+```
+
+```js [JS]
+// With a code from the app:
+skapi.disableMFA({ code: '123456' }).then((res) => {
     console.log(res); // 'SUCCESS: MFA has been disabled.'
 });
+
+// Or with the password:
+skapi.disableMFA({ password: 'the account password' });
 ```
+
+:::
+
+- A wrong code answers `INVALID_CODE` (`Incorrect authenticator code.`) and a wrong password `INCORRECT_USERNAME_OR_PASSWORD` (`The password is not this account's current password.`). Two-step login stays on, and the user can try again.
+- Neither given: `INVALID_PARAMETER`. When both are given, the code is used.
+- The password is checked without touching the current login: the user stays logged in, and `onLogin` and `onUserUpdate` are not called.
+- In a session signed in with `openIdLogin()` the app has no password of the account to give, so the user gives a code. A password there is refused, with `INVALID_REQUEST` or `INCORRECT_USERNAME_OR_PASSWORD`.
+- An account that has two-step login off already answers `SUCCESS: MFA has been disabled.` without a check.
+
+## Two-step login and OpenID accounts
+
+An OpenID account (one that signs in with [`openIdLogin()`](/authentication/openid-login.md), for example with Google) can use two-step login too. The OpenID provider already checks that sign-in, so if your app signs users in only through a provider, offering it to those accounts is optional. When it is on, this is what happens:
+
+| The account | What `openIdLogin()` does |
+|---|---|
+| No authenticator app | Signs the user in. No code is asked for. |
+| Authenticator app on, no password of its own | Rejects with `MFA_REQUIRED`. Ask for the code and call [`verifyMFA()`](/api-reference/authentication/README.md#verifymfa), which finishes the sign-in and returns the `UserProfile` alone, without the `openid` value. |
+| Authenticator app on and a password of its own | Rejects with `INVALID_REQUEST` and `This account signs in with its password and an authenticator app code. Sign in with the password.` The user signs in with [`login()`](/api-reference/authentication/README.md#login), the password and the code. |
+
+Why the code is asked for: from SDK 2.8.0, `openIdLogin()` signs in without a password (see [How openIdLogin() Signs the User In](/authentication/openid-login.md#how-openidlogin-signs-the-user-in)), and that sign-in never asks for a code. For an account with an authenticator app, Skapi keeps the previous sign-in, where the code is asked for.
+
+More cases:
+
+- **A password of its own.** An OpenID account gets one with a password reset (see [Setting a Password of Their Own](/authentication/openid-login.md#setting-a-password-of-their-own)). From then on, while its authenticator app is on, it signs in with the password and the code, not with `openIdLogin()` (the last row above).
+- **Record encryption.** In an app created with the `encryption` option, `openIdLogin()` always uses the previous sign-in, so an account with an authenticator app is asked for the code as in the second row.
+- **Merging.** A [merge](/authentication/openid-login.md#merging-an-openid-account-with-a-previous-account) from SDK 2.8.0 into an account that has an authenticator app signs that account out everywhere and turns its authenticator app off, unless the account was already proven to belong to this OpenID user. The user can set one up again once signed in. With record encryption on, or with an SDK older than 2.8.0, the app stays on and `openIdLogin()` asks for the code.
+- **Moving to the 2.8.0 sign-in.** An existing OpenID account's first sign-in from SDK 2.8.0 keeps its authenticator app on. It only signs the account out on its other devices once (see [Existing Accounts](/authentication/openid-login.md#existing-accounts)).
+- **Turning it off.** In a session `openIdLogin()` signed in, [`disableMFA()`](/api-reference/authentication/README.md#disablemfa) takes a code from the app, not a password.
+- **Staying signed in.** Renewing a login (the SDK does it by itself) never asks for a code, for any account.
+- **Lost phone.** The same as for any account: see below.
 
 ## Lost phone
 
-[Resetting the password](/authentication/forgot-password.md) does **not** turn two-step login off, so a user who lost their phone cannot log in on their own. An admin of your project turns it off for them with [`disableUserMFA()`](/admin/account.md#turning-off-a-user-s-mfa); the user then logs in with their password and can set it up again.
+[Resetting the password](/authentication/forgot-password.md) does **not** turn two-step login off, so a user who lost their phone cannot log in on their own. An admin of your project turns it off for them with [`disableUserMFA()`](/admin/account.md#turning-off-a-user-s-mfa); the user then logs in with their password (or with `openIdLogin()`) and can set it up again.
 
 ## Anonymous accounts
 
