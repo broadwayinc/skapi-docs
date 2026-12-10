@@ -21,14 +21,11 @@ features:
   - title: Works with Any Framework
     icon: '<span class="feature-logos"><span><img src="/lang/html.svg" alt="HTML logo" width="28" height="28"></span><span><img src="/lang/javascript.svg" alt="JavaScript logo" width="28" height="28"></span><span><img src="/lang/typescript.svg" alt="TypeScript logo" width="28" height="28"></span></span>'
     details: Build with plain HTML, any JavaScript framework, or Node.js. No complex setup or server deployment required.
-    link: https://www.npmjs.com/package/skapi-js
   - title: Build with your AI Agents
     icon: 🤖
     details: Let your AI agent build your backend with Skapi. Spend less time on infrastructure and more time building your application.
-    link: https://mcp.skapi.com/
   - icon: ⚡
     title: High Performance. Lower Costs.
     details: A fully serverless architecture that scales with your application while keeping operating costs low.
-    link: https://www.skapi.com
 
 ---
