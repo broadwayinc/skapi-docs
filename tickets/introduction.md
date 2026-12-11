@@ -12,6 +12,8 @@ On every consumption Skapi:
 
 A ticket is how a request from outside your frontend reaches your database without a server of your own. A payment your payment provider reports becomes an `orders` record and lifts the buyer's access group. A coupon link writes one record per visit. A signed-in user unlocks a private record by calling one URL.
 
+A ticket can also run **on an event** instead of on a call: when a record is created in a table, or when a user is created. Such a ticket has no endpoint and nothing calls it; the record or the user is what its condition and actions read. See [Running on an Event](#running-on-an-event).
+
 There is no rollback: actions that already ran stay applied when a later one fails. Design tickets so that a repeated call is harmless. See [Actions](/tickets/actions.md#how-a-chain-runs).
 
 ## Registering a Ticket
@@ -31,7 +33,7 @@ Only the project owner can register, update or delete a ticket. An admin of your
 The detail view has these sections:
 
 - **Ticket**: the identity and the limits of the ticket, listed below.
-- **Endpoints**: the POST, GET and Dry run URLs the ticket answers on, with copy buttons. They appear as soon as you type an id. The route `consumeTicket()` uses with `auth: true` is not listed: the SDK builds it, and nothing calls it by hand.
+- **Endpoints**: the POST, GET and Dry run URLs the ticket answers on, with copy buttons. They appear as soon as you type an id. The route `consumeTicket()` uses with `auth: true` is not listed: the SDK builds it, and nothing calls it by hand. A ticket that runs on an event shows the Dry run URL alone.
 - **Condition**: what an incoming request must look like. See [Conditions and Placeholders](/tickets/conditions.md).
 - **Actions**: what happens once the condition passes. See [Actions](/tickets/actions.md).
 - **Log**: on an existing ticket, every consumption. See [Reading the Log in the Dashboard](/tickets/errors.md#reading-the-log-in-the-dashboard).
@@ -44,8 +46,9 @@ The detail view has these sections:
 
 - **Ticket ID**: the last segment of the endpoint URL. Must match `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`; `#`, `!` and `/` are reserved. It cannot be changed after creation.
 - **Description**: up to 500 characters, shown in the list.
+- **Runs on** (`condition.event`): what starts the ticket. **A request to its endpoint** is a ticket that is called, which is what the rest of this page describes. **A record is created** (with a **Table**) and **A user is created** make it run by itself on that event, with no endpoint. The choice is made when the ticket is registered and cannot change afterwards: the options of the other kind are greyed out on a saved ticket. See [Running on an Event](#running-on-an-event).
 - **Remaining** (`count`): every successful consumption takes one. At `0` the ticket answers `TICKET_EXHAUSTED`. Blank keeps the current value when you update a ticket, and means unlimited on a new one. `0` exhausts the ticket. Tick **Unlimited** to remove the count from an existing ticket.
-- **Limit per user** (`limit_per_user`): how many times one user may consume the ticket. `1` means once. Blank means unlimited. Counted only on `consumeTicket()` calls with `auth: true`, the one call that carries a user, so it has no effect on the open endpoints, a webhook included.
+- **Limit per user** (`limit_per_user`): how many times one user may consume the ticket. `1` means once. Blank means unlimited. Counted only on `consumeTicket()` calls with `auth: true`, the one call that carries a user, so it has no effect on the open endpoints, a webhook included. Not shown, and refused, on a ticket that runs on an event.
 - **Concurrency** (`concurrency`): how many consumptions of the ticket may be in flight at the same time, `1` to `100`. Blank means unlimited. A consumption is in flight while its actions run, and while the rest of its chain waits to go on after a Respond. See [One at a time: concurrency](#one-at-a-time-concurrency).
 - **When full** (`when_full`): what a call gets once that many are in flight. **Wait in line** (`"queue"`, the default) answers it at once with a receipt and runs it in its turn; **Refuse** (`"refuse"`) fails it with `TICKET_BUSY`. Shown only when Concurrency is set.
 - **Expires** (`time_to_live`): a date and time after which the ticket answers `TICKET_EXPIRED`, entered in your local time. Blank means never. When set it must be in the future.
@@ -156,6 +159,7 @@ type Ticket = {
   concurrency?: number | null;       // calls in flight at once, 1 to 100; absent or null = unlimited
   when_full?: "queue" | "refuse";    // with concurrency: a place in the line and a 202 receipt (default), or TICKET_BUSY
   condition?: {
+    event?: { type: "record_created"; table: string } | { type: "user_created" }; // run on this event instead of on a request; only body and user rows go with it
     return200?: boolean;               // answer 200 even when it fails
     method?: "GET" | "POST";           // absent = both
     signature?: {
@@ -192,11 +196,13 @@ type Matcher = {
 
 type Action =
   | { act: "pstr"; exe: PostRecord; err?: Action[]; retry?: boolean } // post a record
+  | { act: "getr"; exe: GetRecords; err?: Action[]; retry?: boolean } // read records
   | { act: "acsg"; exe: { group: number | "admin"; user_id?: string } & Then; err?: Action[]; retry?: boolean } // set the access group of a user
   | { act: "acsr"; exe: { record_id: string; user_id?: string | string[] } & Then; err?: Action[]; retry?: boolean } // grant private access to a record
   | { act: "req"; exe: HttpRequest; err?: Action[]; retry?: boolean } // send an HTTP request and run a nested chain on its response
-  | { act: "mail"; exe: { template: string; to: string; placeholders?: { [name: string]: string | number | boolean } } & Then; err?: Action[]; retry?: boolean } // send a custom e-mail
+  | { act: "mail"; exe: { template: string; to?: string; user_id?: string; placeholders?: { [name: string]: string | number | boolean } } & Then; err?: Action[]; retry?: boolean } // send a custom e-mail to an address (to) or to a user (user_id): exactly one of the two
   | { act: "nlsd"; exe: { group: "public" | "authorized" | number | string; newsletter: string } & Then; err?: Action[]; retry?: boolean } // send a stored newsletter
+  | { act: "push"; exe: { user_id: string | string[]; title: string; body: string } & Then; err?: Action[]; retry?: boolean } // send a push notification to users
   | { act: "resp"; exe: Respond; err?: Action[] }    // answer the caller now, then stop or go on later
   | { act: "cond"; exe: CheckAnswer; err?: Action[] }; // a check on the enclosing action's answer, inside a Then chain only
 
@@ -232,17 +238,35 @@ type PostRecord = {
   unique_id?: string;
   record_id?: string;                // update this record instead of creating one
   reference?: string;
+  notification?: { title: string; body: string }; // the text of the push notify_subscribers sends
   readonly?: boolean;
   source?: object;
   user_id?: string;                  // post as this user; absent = the project owner
 } & Then;                            // actions: the Then chain, reading the record as ${response}
 
+type GetRecords = {                  // at least one of record_id, unique_id, table and reference
+  record_id?: string;                // one record, by its record ID
+  unique_id?: string;                // one record, by its unique ID
+  table?: string | {
+    name: string;
+    access_group?: "public" | "authorized" | "admin" | "private" | number; // needed with index or tag
+    subscription?: string;           // a user ID: the subscription records of that user
+  };
+  reference?: string;                // the records that reference this record
+  index?: { name: string; value: any; condition?: "=" | ">" | ">=" | "<" | "<="; range?: any };
+  tag?: string;
+  limit?: number;                    // default 50
+  ascending?: boolean;
+  startKey?: object;                 // the startKey of an earlier answer
+  user_id?: string;                  // read as this user; absent = the project owner
+} & Then;                            // actions: the Then chain, reading { list, endOfList, startKey } as ${response}
+
 type HttpRequest = {
   url: string;
-  method?: "GET" | "POST" | "PUT" | "DELETE"; // absent = GET
+  method?: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS"; // absent = GET
   secretName?: string;               // fills ${CLIENT_SECRET}
   headers?: { [name: string]: string };
-  data?: any;                        // body, POST and PUT only
+  data?: any;                        // body, on POST, PUT and PATCH only
   params?: { [key: string]: any };   // the query string; a value that is not text is sent as compact JSON
   actions?: Action[];                // read the response as ${response}: status, headers, body; a Check answer in it checks the response
 };
@@ -374,9 +398,48 @@ A failure answers `400`, or `200` when the ticket has **Always answer 200** on, 
 
 Every error body has `stage`; a success body never does. See [Errors and Logs](/tickets/errors.md).
 
+## Running on an Event
+
+A ticket whose condition holds [`event`](/tickets/conditions.md#event) is started by your project, not by a caller:
+
+```json
+{
+  "ticket_id": "order-created",
+  "description": "Tell the warehouse about every paid order",
+  "condition": {
+    "event": { "type": "record_created", "table": "orders" },
+    "body": [
+      { "key": "data[status]", "operator": "=", "value": "paid" }
+    ]
+  },
+  "actions": [
+    {
+      "act": "req",
+      "exe": {
+        "url": "https://warehouse.example.com/orders",
+        "method": "POST",
+        "headers": { "content-type": "application/json" },
+        "data": { "order": "${body[record_id]}", "buyer": "${body[user_id]}", "items": "${body[data][items]}" }
+      },
+      "retry": true
+    }
+  ]
+}
+```
+
+- `"type": "record_created"` with a `table` runs the ticket once for each record created in that table, wherever the record came from. `"type": "user_created"` runs it once for each new account, at the account's first login or when an admin creates it.
+- `${body}` is the record, as `postRecord()` resolves with it, or the new user's profile. `body` rows filter on it, and an event that does not pass them runs nothing, costs nothing and is not logged.
+- The run starts a moment after the event and counts as one of the plan's [queued ticket runs](/introduction/plans.md#queued-ticket-runs). It never slows down the `postRecord()` or the login that caused it.
+- The ticket has no endpoint: a call to it is refused with `EVENT_ONLY`. Nothing on this page about endpoints, `consumeTicket()` and webhooks applies to it, except the [dry run](#dry-run).
+- A ticket that runs when a record is created cannot post a record itself.
+
+Everything else, what a run reads, what registration refuses and what an event cannot promise, is under [Event](/tickets/conditions.md#event). Two worked examples: [When a Record Is Created](/tickets/examples.md#when-a-record-is-created) and [When a User Signs Up](/tickets/examples.md#when-a-user-signs-up).
+
 ## Dry Run
 
 `/publ/check/<service_id>/<owner_id>/<ticket_id>` runs the service and ticket checks and the condition, and stops there: no action runs and the count does not change. It accepts GET and POST, so both kinds of ticket can be tried. The dashboard shows the URL with your owner id filled in.
+
+For a ticket that runs on an [event](#running-on-an-event), POST a sample record or user as the JSON body: the `body` rows are checked against it. `user` rows always fail on a dry run, since the URL takes no sign-in.
 
 ```sh
 # a GET ticket: the query string is the data
@@ -411,4 +474,4 @@ A row marked `failed: CONDITION_FAILED` whose details say `"field": "signature"`
 - [Conditions and Placeholders](/tickets/conditions.md): what a request must look like, and how values are read out of it.
 - [Actions](/tickets/actions.md): what a ticket does, chaining and error chains.
 - [Errors and Logs](/tickets/errors.md): every error code, and the consumption log.
-- [Examples](/tickets/examples.md): a payment webhook, a coupon link, a signed-in unlock, and a call to an API with your Secret Key.
+- [Examples](/tickets/examples.md): a payment webhook, a coupon link, a signed-in unlock, a call to an API with your Secret Key, and tickets that run when a record or a user is created.

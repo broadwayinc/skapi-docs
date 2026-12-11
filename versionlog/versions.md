@@ -1,6 +1,20 @@
 # Version History
 
-### Current version: 2.9.0
+### Current version: 2.9.1
+
+**2.9.1**
+
+New, for tickets. The actions run on the server, so a ticket can use them whatever SDK version the app has; this version adds their types.
+
+- **`getr`: a ticket can read records.** The new **Read records** action reads records the way `getRecords()` does, as the project owner or as a user (`user_id`), and its Then chain reads the answer as `${response[list][0][...]}`. A query that matches nothing answers an empty list; a record named by its ID that does not exist fails the action. See [`getr`: read records](/tickets/actions.md#getr-read-records).
+- **`push`: a ticket can send a push notification.** The new **Send notification** action sends a `title` and a `body` to one user or a list of users, on every device they registered. It arrives with `sender_type: "service"`. See [`push`: send a push notification](/tickets/actions.md#push-send-a-push-notification).
+- **`pstr` takes `notification`.** A record a ticket posts with `table.subscription.notify_subscribers` can carry the `title` and `body` its subscribers see, as `postRecord()` does. See [`pstr`: post a record](/tickets/actions.md#pstr-post-a-record).
+- **`mail` can name a user.** `user_id` in place of `to` sends the e-mail to that user's own verified address, and the ticket, its answer and its log never hold the address. When the user has no verified address nothing is sent and the action still succeeds. `to` is now optional in the type: an action has exactly one of the two. See [Sending to a user](/tickets/actions.md#sending-to-a-user).
+- **`req` takes seven methods:** `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` and `OPTIONS`. A body is sent on `POST`, `PUT` and `PATCH`. See [`req`](/tickets/actions.md#req-http-request-with-its-own-condition-and-chain).
+- **A ticket can run on an event.** `"event": { "type": "record_created", "table": "orders" }` in a ticket's condition runs it once for each record created in that table, and `{ "type": "user_created" }` once for each new account. Such a ticket has no endpoint: it runs by itself a moment after the event, as a queued run, and reads the record or the user as `${body}`. A ticket that runs when a record is created cannot post a record, and a ticket cannot change between running on an event and running on a request. On the dashboard it is the **Runs on** field of the ticket form. The new types are `TicketEvent`, `event` on `TicketCondition` and the error code `EVENT_ONLY`. See [Event](/tickets/conditions.md#event).
+- **A form body sends nested fields.** In a `req` whose `data` is sent form encoded, a nested object or list now goes out under bracket keys: `"metadata": { "user_id": "u1" }` is sent as `metadata[user_id]=u1`, and `"items": [ { "price": "p1" } ]` as `items[0][price]=p1`. Before, a nested value in a form body was not sent correctly. Flat values, a list of plain values and a flat key written with brackets are sent exactly as before, and `params` still sends a nested value as JSON. A form body may nest 32 levels deep. See [A form-encoded body](/tickets/actions.md#a-form-encoded-body).
+- **Docs: five new ticket examples.** [Starting a Payment](/tickets/examples.md#starting-a-payment), [Walking a List](/tickets/examples.md#walking-a-list), [Polling for New Items](/tickets/examples.md#polling-for-new-items), [When a Record Is Created](/tickets/examples.md#when-a-record-is-created) and [When a User Signs Up](/tickets/examples.md#when-a-user-signs-up).
+- **Docs: corrected ticket examples.** A Check answer in a request's Then chain reads a field of the body as `body[status]`, not `status`, and the time of a consumption is `${ticket[timestamp]}`. The examples that had the old forms are fixed.
 
 **2.9.0**
 

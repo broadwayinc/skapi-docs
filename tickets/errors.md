@@ -36,6 +36,7 @@ The status is `400`, or `200` when the ticket's `return200` is on. `TICKET_BUSY`
 | `CANCELLED` | ticket | never answered to a caller: the owner cancelled a queued run before it started, and its own log row says so with `skipped: cancelled`. See [Cancelling queued runs](/tickets/introduction.md#cancelling-queued-runs) | |
 | `USER_LIMIT_REACHED` | ticket | per-user limit hit | `{ "limit": <limit_per_user>, "used": <consumptions by this user> }` |
 | `TICKET_BUSY` | ticket | every slot of a ticket with a **Concurrency** setting is taken and the ticket refuses when full, or the ticket calls itself and the call is not its own next round (a self-calling ticket keeps its line to itself, whatever **When full** says). HTTP `429`, `200` under `return200`. Raised after the condition passed, before any action: nothing is consumed. Logged as a failed row, unlike the other ticket-stage refusals, and never retried by a `req`. See [One at a time: concurrency](/tickets/introduction.md#one-at-a-time-concurrency) | `{ "concurrency": n, "running": <in flight>, "waiting": <in the line>, "self_calling": true \| false }` |
+| `EVENT_ONLY` | ticket | the ticket runs on an [event](/tickets/conditions.md#event) and was called. HTTP `400`. Such a ticket has no endpoint; only its dry run URL answers. Not logged | |
 | `ISSUER_CANNOT_CONSUME` | ticket | consumer is the ticket issuer | |
 | `AUTH_REQUIRED` | ticket, condition or action | a user is needed and the route is anonymous (a `user` or `record_access` condition, which a webhook can never pass, an action with no `user_id`, or a `${user}` reference), or the token is from another project | |
 | `METHOD_NOT_ALLOWED` | condition | `condition.method` mismatch | `{ "expected": "POST", "received": "GET" }` |
@@ -102,6 +103,8 @@ A failed consumption does not take from the count, and does not count toward the
 
 A [queued run](/tickets/actions.md#going-on-later-queued-runs) writes a row of its own when it runs, marked **resumed** and naming the consumption it continues, with its own action rows under it. A call that waited its turn in a ticket's [line](/tickets/introduction.md#one-at-a-time-concurrency) is logged the same way: the call itself as a row with a **queued** mark (it counts, like a consumption a Respond answered), and the run that followed as a **resumed** row naming it.
 
+A ticket that runs on an [event](/tickets/conditions.md#event) logs each **run**, as a row of its own, with its action rows under it. An event that did not pass the condition leaves no row, and neither does one that found the ticket switched off, expired or out of count. Two events that passed and were still not run are logged as failed rows, so you can see them: one that arrived when the month's queued runs were used up on Trial or Standard (`QUOTA_EXCEEDED`, `skipped: "quota"`), and one that found a ticket with **Refuse** full (`TICKET_BUSY`, `skipped: "busy"`). Neither takes from the count.
+
 ## The Log Row
 
 A log row's `description` is a JSON string of this shape:
@@ -127,9 +130,11 @@ A log row's `description` is a JSON string of this shape:
 }
 ```
 
-`outcome.actions` lists every action that ran, in order, with its answer or its error, so you can see how far a chain got; `attempts` and `retried` appear on an action that was [tried again](/tickets/actions.md#retrying-an-action), and `warning` on a Send e-mail or Send newsletter that went out but could not be counted or marked sent. `outcome.responded` is what a [Respond](/tickets/actions.md#resp-answer-the-caller) answered, and `outcome.queued` the queued run it left, when there is one. `outcome.placeholders` is the pool at the end. The whole string is capped at 60 KB: `data` is truncated first, then the action results.
+`outcome.actions` lists every action that ran, in order, with its answer or its error, so you can see how far a chain got; `attempts` and `retried` appear on an action that was [tried again](/tickets/actions.md#retrying-an-action), and `warning` on a Send e-mail or Send newsletter that went out but could not be counted or marked sent. A Send e-mail to a user (`user_id`) that sent nothing carries `skipped` (`no_user`, `no_email` or `unverified`), here and on its action row; see [Sending to a user](/tickets/actions.md#sending-to-a-user). `outcome.responded` is what a [Respond](/tickets/actions.md#resp-answer-the-caller) answered, and `outcome.queued` the queued run it left, when there is one. `outcome.placeholders` is the pool at the end. The whole string is capped at 60 KB: `data` is truncated first, then the action results.
 
 The row of a resumed run has, beside `outcome`, `continues` (the consume id of the consumption it goes on with), `queued_at`, `due`, `started`, `ended`, `waited` (ms), `kind` and `run` (its attempt number); a queued run that could not be started after three tries has `skipped` and a failed `outcome`, and so does a run that came due while its ticket was switched off, with `skipped: disabled`. The run of a call that waited in a ticket's line has `kind: "line"`, and `self: true` when the call was the ticket's own next round (a `req` of the ticket to its own endpoint); its `outcome.responded` is what a Respond in the chain would have answered, delivered to nobody.
+
+**A run an event started** has the same shape with these differences. Its row is keyed `#<ticket_id>#<consume_id>#<event type>:<id>`, where the id is the record's or the user's, in place of a caller. `data` is what the run read as `${body}` (the record, or the user's profile, e-mail address included), `query` what it read as `${params}`, `method` is `"event"`, `headers` is empty and `ip` and `user_agent` are `""`. Beside `outcome` it carries `event` (`{ type, id, time }`), and `queued_at`, `due`, `started`, `ended`, `waited`, `run` and `kind` (`"event"`, or `"line"` when it waited in the ticket's line). An event that was not run has `skipped` (`"quota"` or `"busy"`) and a failed `outcome`.
 
 ### The action rows
 
@@ -144,6 +149,7 @@ Beside the consumption row, every action that ran has a row of its own, keyed `@
   "response": <the answer, up to 200 KB; for a req { status, headers, body }>,
   "retried": [ ... ],               // the earlier failures of a retried action
   "warning": "...",                 // a send that went out but could not be counted or marked sent
+  "skipped": "unverified",          // a Send e-mail to a user that sent nothing: "no_user", "no_email" or "unverified"
   "error": { code, message, detail },
   "responded": { "status": 202, "resume": "delay" },   // on a Respond
   "placeholders": { NAME: value }   // the pool after the action
@@ -165,6 +171,8 @@ Open the ticket on the **Tickets** page and switch to the **Log** tab. A line un
 ![The Log tab of a ticket: From and To fields and a Clear log link, under them a line reading Concurrency 3, waits in line when full, 2 running, 0 waiting, and below seven consumptions with their time, consumer and result: a run answered 202 and marked after the line, the receipt it followed marked in line, a resumed run, a consumption answered 202 and marked queued, two failures with their error code in red, and a dry run marked check, each with a Details link](/screenshots/tickets-logs.webp)
 
 *The Log tab, newest first, with the ticket's concurrency line above the rows. A call that waited for a concurrency slot reads receipt with an in line mark, and the run that followed it is marked after the line; a consumption a Respond answered reads answered 202 with a queued mark, the run that went on later reads resumed, a failed consumption names its error code, and a dry run reads check. From and To narrow the range; Clear log deletes rows before a time.*
+
+On a ticket that runs on an event, the second column is headed **Record** or **User** and holds the id of the record or the user the run was about; each row has an **event** mark, and an event that passed the condition and was not run has a **not run** mark next to its code.
 
 Each row shows the **Time**, the **Consumer** (the user id on a `consumeTicket()` call with `auth: true`, otherwise the caller's IP address; the user agent is in the details) and the **Result**: `ok`, `failed: <code>`, `check` for a dry run, `answered <status>` when a Respond answered, `resumed` for a queued run, or `cancelled` for a queued run you cancelled before it started; a **queued** mark says the consumption's chain goes on later, a **resumed** mark that the row is such a run. Hovering a failed result shows what its code means. **From** and **To** narrow the list to a time range. **[Details]** opens the full log row described above, with the `note` under its header when the request carried one, and lists the [action rows](#the-action-rows) under it, each opening to its own JSON. **Load more** fetches the next page, the refresh icon reloads the log, **[Clear log]** deletes rows before a time ([Clearing the log](#clearing-the-log)), and **[Cancel queued]**, shown while the ticket has queued runs, cancels them ([Cancelling queued runs](/tickets/introduction.md#cancelling-queued-runs)). The **Cancel queued run** button in a queued consumption's details cancels that one run.
 

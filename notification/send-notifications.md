@@ -189,7 +189,7 @@ Every push notification reaches the service worker as JSON with `title` and `bod
 }
 ```
 
-A notification sent with `postRealtime()` arrives with the sender's user ID and `"user"`, or `"admin"` / `"owner"` when an admin or the owner sent it. `title` and `body` are written by the sender. Use `sender_type` to style or filter notifications, for example to mark the ones from staff, which no user can imitate. See [Trusting the Sender](/realtime/trust.md#push-notifications).
+A notification sent with `postRealtime()` arrives with the sender's user ID and `"user"`, or `"admin"` / `"owner"` when an admin or the owner sent it. One sent by a ticket arrives with the project ID and `"service"`. `title` and `body` are written by the sender. Use `sender_type` to style or filter notifications, for example to mark the ones from staff, which no user can imitate. See [Trusting the Sender](/realtime/trust.md#push-notifications).
 
 ### Notification Limits
 
@@ -257,6 +257,10 @@ Admins can use the [`pushNotification()`](/api-reference/realtime/README.md#push
 You can also target a specific user or multiple users by providing their IDs, up to 1000 per call. Each of them gets the notification on every device they registered. If no user IDs are specified, the notification will be sent to all users who have subscribed to notifications in your system.
 
 The notification arrives with `sender` (the admin's user ID) and `sender_type` (`"admin"`, or `"owner"` for the project owner), set by the server, so the recipient's service worker can tell it apart from a notification any user could send. See [Trusting the Sender](/realtime/trust.md#push-notifications).
+
+:::tip Sending from the server
+A [Ticket](/tickets/introduction.md) can send a notification with no admin signed in: after a payment webhook, on a schedule, or when a signed-in user calls it. See the [`push` action](/tickets/actions.md#push-send-a-push-notification).
+:::
 
 ### Steps:
 1. Call [`pushNotification()`](/api-reference/realtime/README.md#pushnotification) with the title and body.

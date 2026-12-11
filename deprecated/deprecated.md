@@ -428,7 +428,7 @@ The same check is a [`req` action](/tickets/actions.md#req-http-request-with-its
         "exe": {
           "response": [
             {
-              "key": "status",
+              "key": "body[status]",
               "operator": "=",
               "value": "active"
             }

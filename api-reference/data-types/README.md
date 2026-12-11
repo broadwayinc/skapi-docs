@@ -51,6 +51,7 @@ import type {
     TicketConditionRow,
     TicketError,
     TicketErrorCode,
+    TicketEvent,
     TicketResponseCondition,
     TicketSignatureCondition,
     UniqueId,

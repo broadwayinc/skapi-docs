@@ -16,7 +16,7 @@ Every realtime message and every push notification says who sent it:
 | `"owner"` | The project owner, from their Skapi account | The owner's user ID |
 | `"admin"` | A user in access group `90` to `99` | The user's ID |
 | `"user"` | Any other user of the project | The user's ID |
-| `"service"` | Skapi itself (push notifications only): a [notification from records](/notification/send-notifications.md#notifications-from-records). Its `title` and `body` may be text the record's uploader chose; `user_id` names that uploader. | The project ID |
+| `"service"` | Skapi itself (push notifications only): a [notification from records](/notification/send-notifications.md#notifications-from-records), whose `title` and `body` may be text the record's uploader chose (`user_id` names that uploader), or a notification a [ticket](/tickets/actions.md#push-send-a-push-notification) of the project sent. | The project ID |
 
 The server sets both fields from the sender's login. A user cannot send a message that arrives as `"admin"` or `"owner"`, and cannot send one that names another user as `sender`. A message sent with a login from another project is refused.
 
@@ -101,8 +101,9 @@ Where each one comes from:
 | An admin | [`pushNotification()`](/notification/send-notifications.md#sending-notifications-for-admins), or a [`postRealtime()`](/notification/send-notifications.md#sending-notifications) notification | `"admin"` |
 | Any user | A [`postRealtime()`](/notification/send-notifications.md#sending-notifications) notification | `"user"` |
 | Skapi | A [notification from records](/notification/send-notifications.md#notifications-from-records) | `"service"` |
+| Skapi, for a ticket of the project | A ticket's [`push` action](/tickets/actions.md#push-send-a-push-notification) | `"service"` |
 
-The `title` and `body` are always written by someone. Only `sender`, `sender_type` and the record fields are set by the server. A `"service"` notification is sent by Skapi, but its `title` and `body` can be text the record's uploader chose: read `user_id` for who posted the record, and do not show a `"service"` notification as official on its text alone.
+The `title` and `body` are always written by someone. Only `sender`, `sender_type` and the record fields are set by the server. A `"service"` notification is sent by Skapi, but its `title` and `body` can be text the record's uploader chose: read `user_id` for who posted the record, and do not show a `"service"` notification as official on its text alone. A ticket's notification carries no record fields, and its `title` and `body` are what the ticket wrote, which may include values from the request that called it.
 
 ### Example: style staff notifications, mute users
 

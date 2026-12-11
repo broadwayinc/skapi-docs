@@ -59,7 +59,23 @@ A secret, such as a third-party API key, must never appear in frontend code. See
 2. Call `skapi.forwardRequest(form, options)` with `secretName` set to the key name. Pass the request body as the first argument, or `null` when the request has no body.
 3. Put `$CLIENT_SECRET` where the secret belongs: in the `url`, or in any value of `headers`, `params` or `data`, at any depth. Skapi replaces it with the real value on the server, so the secret never reaches the browser. Nothing is replaced inside a `multipart` body. When no `$CLIENT_SECRET` appears anywhere, the SDK leaves `secretName` out and sends the request as written.
 4. If the key has **Destinations** configured, it can be sent only to those URLs. Tell the user which destination URL the app calls so they can allow it.
-5. If the integration must receive webhooks or run actions triggered from outside the app, a Ticket must be registered for it. See [Tickets](/tickets/introduction.md).
+5. If the integration must receive webhooks or run actions triggered from outside the app, a Ticket must be registered for it. See [Server-Side Jobs (Tickets)](#server-side-jobs-tickets) below.
+
+### Server-Side Jobs (Tickets)
+
+A Ticket is a small job that runs on Skapi's servers when its endpoint is called, or by itself on an event. Use one whenever the work must not be done, or decided, in the browser. The project owner registers the ticket, and the app only calls it. See [Tickets](/tickets/introduction.md), [Actions](/tickets/actions.md) and [Examples](/tickets/examples.md).
+
+Build these with a Ticket, not with frontend code:
+
+- **Custom e-mail to a user** (a receipt, an invitation, a notice): a ticket with a Send e-mail action and a custom template. Send it to `${user[email]}`, or name the user with `user_id` and the e-mail goes to that user's own verified address. Never let the page choose the address.
+- **Scheduled or repeating work** (a daily report, a reminder, a sync): a ticket that answers first, waits, does the work, and calls its own link for the next round. See [Repeating Every 30 Minutes](/tickets/examples.md#repeating-every-30-minutes).
+- **Payments**: the price and the product are written in the ticket, never sent from the browser. The page calls the ticket, the ticket asks the payment provider for a checkout page with the provider's key, and answers its URL. See [Starting a Payment](/tickets/examples.md#starting-a-payment). The provider's "paid" notice goes to a second ticket. See [A Payment Webhook](/tickets/examples.md#a-payment-webhook).
+- **Webhooks** from another service: a ticket with a `signature` condition is the endpoint that service calls.
+- **Reacting to a new record or a new user** (a receipt for every order, a welcome e-mail): a ticket with `"event": { "type": "record_created", "table": "orders" }` or `{ "type": "user_created" }` in its condition runs by itself, a moment later. The app does not call it, and it has no endpoint. See [Event](/tickets/conditions.md#event).
+
+1. Ask the user for the ticket ID and what the ticket expects in `data`. When the Skapi MCP server is connected, the ticket can be registered with its `manageTickets` tool. Otherwise, write the ticket JSON for the user to paste into the dashboard's Tickets page.
+2. Call it from the app with `skapi.consumeTicket({ ticket_id, method: 'POST', auth: true, data })`. With `auth: true` the user must be logged in, and the ticket knows who is calling.
+3. Never put a ticket's POST or GET link in page code. Anyone who reads the page could call it.
 
 ### OpenID Login (Google, Facebook, GitHub ...)
 

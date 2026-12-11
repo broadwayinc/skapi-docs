@@ -6,6 +6,7 @@ The condition is one object. Every key is optional, and an empty condition passe
 
 ```ts
 {
+    event?: { type: "record_created", table: string } | { type: "user_created" }, // run on an event instead of on a request; see Event
     return200?: boolean,                 // answer 200 even when the consumption fails (webhook friendly)
     method?: "GET" | "POST",             // absent = both allowed
     signature?:  { secretName, header, algorithm?, encoding?, separator?, parts?, signed?, timestamp?, tolerance?, secret_encoding?, secret_prefix? }, // an HMAC of the request
@@ -18,6 +19,8 @@ The condition is one object. Every key is optional, and an empty condition passe
     record_access?: string               // consumeTicket() with auth: true only: a record the consumer must own or have been granted
 }
 ```
+
+A ticket with [`event`](#event) is not called at all: it runs when a record is created in a table, or when a user is created, and its `body` and `user` rows read that record or that user.
 
 ## The Condition in the Dashboard
 
@@ -33,6 +36,8 @@ Open a ticket on the **Tickets** page and scroll to **Condition**. Every key of 
 - **Body** and **Query string**: the `body` and `params` rows. A row is a key path, an operator, a value type and a value. Choosing **capture only** as the operator makes a [capture-only row](#match-rows-and-capture-rows); a match row can also carry **replace with** (`setValueWhenMatch`) and a **placeholder** name. **[+ Add row]** adds a row. On a GET ticket the Body part collapses, because a GET has no body.
 - **User**: rows against the consumer's account, such as `access_group`, read on `consumeTicket()` calls with `auth: true`.
 - **Record access**: the id of a record the consumer must own or be granted, checked on `consumeTicket()` calls with `auth: true`.
+
+A ticket whose **Runs on** (in the **Ticket** section) is an event shows only **Body** and **User** here: the other parts read a request, and an event has none. See [Event](#event).
 
 The operator list reads differently with the value type: on text, `>=` is **starts with** and `<=` is **ends with**; on a number they are **at least** and **at most**. A `${ }` typed into a row value is compared as text, never filled in, and the form says so under the row.
 
@@ -526,6 +531,147 @@ The keys are the consumer's [`UserProfile`](/api-reference/data-types/README.md#
 
 The id is a literal, never templated: a `${...}` written there is plain text, not a reference, so the record id must be exactly that text; the dashboard warns when the field holds one. An action reads the id as `${record_access}`.
 
+## Event
+
+`event` makes a ticket run on something that happens in your project, instead of on a request. Such a ticket has **no endpoint**. Nothing calls it: it runs by itself, a moment after each event that passes its condition.
+
+```json
+"condition": {
+  "event": { "type": "record_created", "table": "orders" },
+  "body": [
+    { "key": "data[status]", "operator": "=", "value": "paid" }
+  ]
+}
+```
+
+| `type` | the ticket runs | also needs |
+|---|---|---|
+| `record_created` | once for each record created in the table, however it was created: by [`postRecord()`](/api-reference/database/README.md#postrecord) in your app, by another ticket's `pstr`, or by an AI agent through the MCP server. Updating or deleting a record runs nothing | `table`: the table's name, written out as the app writes it in `postRecord()`. Never a reference |
+| `user_created` | once for each new account of the project, when it first appears among the project's users: at the account's **first login**, or when an admin creates it. An account that signed up and has not logged in yet has not run it. Anonymous accounts run it too | nothing: `table` is refused |
+
+A ticket has one event. To react to two tables, register two tickets.
+
+On the dashboard, pick the event in **Runs on**, in the **Ticket** section: **A request to its endpoint** (every ticket without an event), **A record is created**, which shows a **Table** field, or **A user is created**. The form then hides the parts that read a request, and the **Endpoints** section keeps only the Dry run URL.
+
+### How an event ticket runs
+
+- **After the fact, and on its own.** The run starts a moment after the record or the user exists. It never slows down or fails the `postRecord()` or the login that caused it, and it cannot undo it.
+- **Only when the condition passes.** `body` rows read the record or the user, and `user` rows the user behind it ([What an event run reads](#what-an-event-run-reads)). An event that does not pass runs nothing, costs nothing and is **not logged**. Use `body` rows to pick the records you mean, such as `data[status]` `=` `paid`.
+- **As a queued run.** Each run counts as one of the plan's [queued ticket runs](/introduction/plans.md#queued-ticket-runs) for the month, like a run a Respond leaves for later. On Trial and Standard, an event that arrives when the month's runs are used up is not run, and the Log tab shows it as a failed row with `QUOTA_EXCEEDED`. Importing 10,000 records into a watched table is 10,000 runs.
+- **Remaining, Expires and Enabled work as on any ticket.** Each run takes one from **Remaining** (`count`); at `0`, after **Expires**, or while the ticket is switched off, events start nothing and nothing is logged. A burst of events arriving together can start a few more runs than the count had left.
+- **Concurrency works too.** With a [Concurrency](/tickets/introduction.md#one-at-a-time-concurrency) setting, an event that finds every slot taken waits in the ticket's line and runs in its turn (**Wait in line**), or is not run and is logged as a failed row with `TICKET_BUSY` (**Refuse**). Concurrency `1` runs the events of a ticket one at a time, in the order they arrived.
+- **Live within a minute.** A new event ticket, or one whose table you changed, starts seeing events within 60 seconds of the save.
+- **It cannot be called.** A request to its POST or GET URL, or a `consumeTicket()` call, is refused with `EVENT_ONLY` (HTTP 400): otherwise anyone could make up an event. The [dry run](/tickets/introduction.md#dry-run) URL still works: POST a sample record or user to it as JSON to try the `body` rows. `user` rows always fail there, because that URL takes no sign-in.
+- **Its kind is fixed.** A ticket registered with an event cannot be saved without one, and a ticket registered without cannot get one. Registration refuses with `A ticket cannot change between running on an event ("condition.event") and running on a request. Delete the ticket and register it again.` The table and the event type can change.
+
+### What an event run reads
+
+| reference | `record_created` | `user_created` |
+|---|---|---|
+| `${body}`, `body` rows | the record, as `postRecord()` resolves with it | the new user's profile |
+| `${params}` | `{ event, event_id, time }`, plus one flag when the record's `data` was left out | `{ event, event_id, time }` |
+| `${user}`, `user` rows | the user who uploaded the record | the new user |
+| `${method}` | the text `EVENT` | the text `EVENT` |
+| `${ip}`, `${user_agent}` | empty text: there is no caller | empty text |
+| `${headers[name]}` | there are no headers: a reference to one fails the action with `PATH_NOT_FOUND` | the same |
+| `${ticket}`, `${placeholder[NAME]}`, `${response}`, `${error}` | as in any run | as in any run |
+
+**The record.** `${body}` of a `record_created` run is a [`RecordData`](/api-reference/data-types/README.md#recorddata), so a `body` row keyed `data[status]` reads the record's own data and `table[name]` its table:
+
+```json
+{
+  "record_id": "9x2K4mQ1pL8vB3nR6tW5yZ0cA7dF",
+  "user_id": "5b0f9c2e-7d31-4a8e-9f6b-2c4d1e8a7b30",
+  "uploaded": 1796973665000,
+  "updated": 1796973665000,
+  "readonly": false,
+  "table": {
+    "name": "orders",
+    "access_group": "authorized",
+    "subscription": {
+      "is_subscription_record": false,
+      "upload_to_feed": false,
+      "notify_subscribers": false,
+      "feed_referencing_records": false,
+      "notify_referencing_records": false
+    }
+  },
+  "referenced_count": 0,
+  "source": {
+    "referencing_limit": null,
+    "prevent_multiple_referencing": false,
+    "can_remove_referencing_records": false,
+    "can_modify_referencing_records": false,
+    "only_granted_can_reference": false
+  },
+  "ip": "203.0.113.7",
+  "bin": {},
+  "unique_id": "order-7",
+  "index": { "name": "total", "value": 5 },
+  "reference": "8w1J3lP0oK7uA2mQ5sV4xY9bZ6cE",
+  "tags": ["web"],
+  "data": { "status": "paid", "total": 5 }
+}
+```
+
+`unique_id`, `index`, `tags`, `reference` and `data` are there when the record has them. Three kinds of record arrive with `"data": null`, and `${params}` says which:
+
+| the record | `data` | flag in `${params}` |
+|---|---|---|
+| a **private** record (`table.access_group` is `"private"`) | `null`: a ticket never reads users' private data | `data_private: true` |
+| a record whose data is over 32 KB, which Skapi keeps as a file ([Large Record Data](/database/create.md#large-record-data)) | `null` | `data_offloaded: true` |
+| a record too large to travel with the event, when it could not be read again | `null` | `data_omitted: true` |
+
+A `body` row on `data[...]` does not match such a record, so the ticket does not run for it. To run anyway, leave `data` out of the rows and read the record afterwards with a [`getr`](/tickets/actions.md#getr-read-records) (`"record_id": "${body[record_id]}"`, and `"user_id": "${body[user_id]}"` for a private one). Data the app [encrypted](/database/encryption.md) is unreadable to a ticket in every case.
+
+**The user.** `${body}` of a `user_created` run always has these nine keys:
+
+```json
+{
+  "user_id": "5b0f9c2e-7d31-4a8e-9f6b-2c4d1e8a7b30",
+  "email": "ada@example.com",
+  "email_verified": true,
+  "name": "Ada",
+  "locale": "US",
+  "access_group": 1,
+  "approved": "by_skapi:approved:1796973665000",
+  "timestamp": 1796973665000,
+  "anonymous": false
+}
+```
+
+`email` and `name` are `""` when the account has none. `anonymous` is `true` for an [anonymous account](/authentication/anonymous-login.md), so a `body` row `anonymous` `=` `false` keeps those out.
+
+**`${user}` and `user` rows** read the same attributes a signed-in call gives them ([User](#user)): for a record, the account that uploaded it; for a user event, the new user. A record the project owner uploaded (from the dashboard, the MCP server, or a `pstr` without `user_id`) has no such user: a `user` row never matches it, so the ticket does not run for that record, and `${user[...]}` in an action fails with `AUTH_REQUIRED`. Actions that default to "the signed-in caller" (`acsg`, `acsr`) take this user.
+
+### What registration refuses next to an event
+
+There is no request, so the parts that read one are refused when they hold a value:
+
+- `method`, `signature`, `ip`, `user_agent`, `headers`, `params`, `record_access` and `return200`, with `"condition.<part>" is not allowed on a ticket that runs on an event ("condition.event"): there is no request to check. Use "body" rows (the record or the user) and "user" rows.`
+- `limit_per_user`, with `"limit_per_user" is not allowed on a ticket that runs on an event ("condition.event"): no user calls it.`
+
+`body` rows, `user` rows, `count`, `time_to_live`, `concurrency`, `when_full` and `enabled` all stay.
+
+A ticket that runs on `record_created` must never create a record itself, or it could start itself again, directly or through another ticket. So three things are refused in its actions, at any depth, Then chains and error chains included:
+
+- a `pstr`: `"actions[0]": a Post record (pstr) is not allowed in a ticket that runs on record_created: the record it posts could start the ticket again.`
+- a `req` to a ticket URL of the same project (`/tp/`, `/tg/`, `/tpa/` and the long forms), even after a Respond: `"actions[0].exe.url" calls a ticket of this project, which is not allowed in a ticket that runs on record_created: the called ticket could post a record that starts this one again.` A URL that only turns out to be one when its references are filled in fails the action when it runs, with `REQUEST_FAILED`.
+- a `req` whose scheme or host is a reference: `"actions[0].exe.url": in a ticket that runs on record_created the URL host must be written out: no placeholder in the scheme or host.`
+
+A `user_created` ticket may do all three: a record cannot create a user, so the chain ends.
+
+### Things to know about events
+
+- **Not exactly once.** Skapi recognises a repeated delivery of the same event and runs it once, but this is not a promise: in rare cases a run happens twice, and in rarer ones, when something fails on Skapi's side between the write and the run, it does not happen at all. Make every action safe to repeat, and do not rest something that must never be missed on an event alone.
+- **No order.** Two records created close together may run in either order. `${body[uploaded]}` and `${params[time]}` let the receiver tell which came first.
+- **Files come later.** `postRecord()` with files creates the record first and attaches the files after, so a `record_created` run usually sees `bin` empty.
+- **Creation only.** There is no event for a record updated or deleted, or for a user verified or deleted.
+- **A Respond answers nobody.** Use one only for its [`resume`](/tickets/actions.md#after-the-answer-resume), to do the rest later.
+- **Who can start it.** Anyone who may post into the table starts the ticket, with data of their choosing. `table` is a name, and a table of that name in **any access group** counts, a public one included: add a `body` row on `table[access_group]` to keep the ticket to one of them. Check what matters in `body` rows, and send an e-mail with `"user_id": "${body[user_id]}"`, never to an address read from `${body[data][...]}`. See [Who chooses the address](/tickets/actions.md#mail-send-an-e-mail).
+
+See [When a Record Is Created](/tickets/examples.md#when-a-record-is-created) and [When a User Signs Up](/tickets/examples.md#when-a-user-signs-up).
+
 ## Row Keys
 
 A condition row's `key` says where the row looks, **relative to its own list**, and is written without `${ }`. It is never templated.
@@ -576,7 +722,7 @@ On the dashboard you rarely type one yourself: the **`${ }`** button next to an 
 | `${user}`, `${user[key]}` | the consumer's attributes, the ones [`user` rows](#user) read. `consumeTicket()` with `auth: true` only |
 | `${ip}`, `${user_agent}`, `${method}` | the caller's IP address, its user agent, and the HTTP method |
 | `${record_access}` | the record id the condition's [`record_access`](#record-access) names. `consumeTicket()` with `auth: true` only |
-| `${response}`, `${response[key]}` | the answer of the enclosing action: the record a `pstr` posted, the response of a `req` (`${response[status]}`, `${response[headers][content-type]}`, `${response[body][key]}`), the SUCCESS text of a grant or a send. Only in that action's Then chain (`actions`). See [Then on every action](/tickets/actions.md#then-on-every-action) |
+| `${response}`, `${response[key]}` | the answer of the enclosing action: the record a `pstr` posted, the records a `getr` read (`${response[list][0][record_id]}`), the response of a `req` (`${response[status]}`, `${response[headers][content-type]}`, `${response[body][key]}`), the SUCCESS text of a grant or a send. Only in that action's Then chain (`actions`). See [Then on every action](/tickets/actions.md#then-on-every-action) |
 | `${error}`, `${error[key]}` | in an `err` chain, the failure it handles: `code`, `message`, `detail`, `action`, `path`. See [Error chains](/tickets/actions.md#error-chains-with-error) |
 | `${ticket}`, `${ticket[key]}` | this consumption: `id`, `service`, `owner`, `consume_id`, `timestamp` and `hash` |
 | `${CLIENT_SECRET}` | reserved: the value of a Secret Key, only in the `headers`, `data` and `params` values of a `req` action that names a `secretName`. See [Sending a Secret Key](/tickets/actions.md#sending-a-secret-key) |

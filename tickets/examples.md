@@ -1,6 +1,6 @@
 # Examples
 
-Four tickets, each explained line by line. Paste any of them into the **Edit as JSON** view of the dashboard's Tickets page, click **Apply**, and register.
+Ten tickets, each explained line by line. Paste any of them into the **Edit as JSON** view of the dashboard's Tickets page, click **Apply**, and register.
 
 ## A Payment Webhook
 
@@ -97,7 +97,7 @@ Your payment provider reports a completed payment. The ticket records the order,
             "exe": {
               "response": [
                 {
-                  "key": "status",
+                  "key": "body[status]",
                   "operator": "=",
                   "value": "ok"
                 }
@@ -146,7 +146,7 @@ The event this ticket expects looks like this, with the signature in the `x-sign
 }
 ```
 
-Every value the actions fill in is a reference inside `${ }`, and everything outside `${ }` is sent as written. `${body[...]}` reads this event, `${placeholder[BUYER]}` the value a condition row captured, `${result[...]}` the previous action's result, `${response[...]}` the fulfilment API's answer, and `${error[...]}` the failure an `err` chain handles. See [References](/tickets/conditions.md#references).
+Every value the actions fill in is a reference inside `${ }`, and everything outside `${ }` is sent as written. `${body[...]}` reads this event, `${placeholder[BUYER]}` the value a condition row captured, `${response[...]}` the fulfilment API's answer, and `${error[...]}` the failure an `err` chain handles. See [References](/tickets/conditions.md#references).
 
 ### The ticket
 
@@ -324,6 +324,110 @@ The user can see the consumption afterwards with `getConsumedTickets({ ticket_id
 To hand the unlock out with a purchase instead of to everyone, add a `body` row on a code the page sends, or name a receipt record the user already holds in `record_access`. Both are evaluated before the action runs.
 :::
 
+## Starting a Payment
+
+A signed-in user clicks **Buy**. The price must not come from the page, because anyone can change what a page sends. This ticket holds the price, asks your payment provider for a checkout page with your API key, and answers the page's URL. The browser never sees the key and never chooses the amount.
+
+```json
+{
+  "ticket_id": "start-payment",
+  "description": "Start a payment for the Pro plan",
+  "condition": {
+    "method": "POST",
+    "user": [
+      {
+        "key": "access_group",
+        "operator": ">=",
+        "value": 1
+      }
+    ]
+  },
+  "actions": [
+    {
+      "act": "req",
+      "exe": {
+        "url": "https://api.pay.example.com/v1/checkout",
+        "method": "POST",
+        "secretName": "payments_api_key",
+        "headers": {
+          "Authorization": "Bearer ${CLIENT_SECRET}",
+          "Content-Type": "application/json"
+        },
+        "data": {
+          "price": "price_pro_monthly",
+          "quantity": 1,
+          "customer_email": "${user[email]}",
+          "success_url": "https://www.example.com/thanks.html",
+          "cancel_url": "https://www.example.com/pricing.html",
+          "metadata": {
+            "user_id": "${user[user_id]}"
+          }
+        },
+        "actions": [
+          {
+            "act": "resp",
+            "exe": {
+              "status": 200,
+              "body": {
+                "url": "${response[body][url]}"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
+The page calls it and sends the user to the checkout page:
+
+```js
+try {
+    let res = await skapi.consumeTicket({
+        ticket_id: 'start-payment',
+        method: 'POST',
+        auth: true
+    });
+    location.href = res.url;
+}
+catch (err) {
+    alert(err.message);
+}
+```
+
+### Before you register
+
+Save your payment provider's API key as the [Secret Key](/api-bridge/client-secret-request.md#registering-secret-keys) `payments_api_key`, and give it the **Destinations** `https://api.pay.example.com/v1/checkout`, so the key can only be sent there. The URL, the field names and the answer's `url` field are your provider's: take them from its API documentation.
+
+### The condition
+
+`"method": "POST"` and the `user` row. `consumeTicket()` with `auth: true` is POST only, and a `user` row passes only on that call. Any signed-in user has an access group of 1 or higher, so this row means "signed in". A call made any other way fails with `AUTH_REQUIRED` before anything is sent to the provider.
+
+### The request
+
+`"price": "price_pro_monthly"` and `"quantity": 1` are written in the ticket. The page sends no `data` at all, so there is nothing for a visitor to change. To sell several products, register one ticket per product, or let the page send a product name and add a `body` row with a [lookup table](/tickets/conditions.md#lookup-tables) that turns it into a price you wrote.
+
+`"customer_email": "${user[email]}"` and `"metadata": { "user_id": "${user[user_id]}" }` come from the signed-in user's session, not from the page. The user id travels with the payment, so the provider can hand it back when the payment completes.
+
+`"secretName": "payments_api_key"` and `"Authorization": "Bearer ${CLIENT_SECRET}"`. The key goes into this header of this call, and nowhere else. See [Sending a Secret Key](/tickets/actions.md#sending-a-secret-key).
+
+`"Content-Type": "application/json"` sends `data` as JSON, nested fields included.
+
+:::tip A provider that takes a form body
+Leave the `Content-Type` header out and `data` is sent form encoded, nested fields included: `"metadata": { "user_id": "${user[user_id]}" }` goes out as `metadata[user_id]=...`, which is how an API that takes a form body reads a nested field. A flat key written with brackets, `"metadata[user_id]": "${user[user_id]}"`, sends the same thing. See [A form-encoded body](/tickets/actions.md#a-form-encoded-body).
+:::
+
+### The answer
+
+`{ "act": "resp", "exe": { "status": 200, "body": { "url": "${response[body][url]}" } } }` is the `req`'s Then chain: it runs only when the provider answered below 300, and answers the page with the checkout URL alone. `consumeTicket()` resolves with that body, so the page reads `res.url`.
+
+If the provider refuses the call, the action fails with `REQUEST_FAILED`, `consumeTicket()` rejects, and the page shows the message. The Log tab has the provider's answer.
+
+### What happens after the payment
+
+The provider reports the completed payment to a second ticket, [A Payment Webhook](#a-payment-webhook), which verifies the provider's signature and reads the same `metadata[user_id]` to know who paid. Never unlock anything on the `success_url` page: a visitor can open that page without paying.
+
 ## Calling an API With Your Secret Key
 
 A service you use sends a webhook when an order changes, but the event is only a notice: it carries the order id and little else. This ticket fetches the order from that service's API with your API key, checks the answer, maps the order's plan to an access group, and sets the buyer's group. Because it reads the order's current state every time, a repeated or late event applies the same result.
@@ -373,7 +477,7 @@ A service you use sends a webhook when an order changes, but the event is only a
             "exe": {
               "response": [
                 {
-                  "key": "status",
+                  "key": "body[status]",
                   "operator": "=",
                   "value": "paid"
                 },
@@ -486,7 +590,7 @@ A ticket that runs on its own every half hour, with nothing outside Skapi callin
   "condition": { "method": "GET" },
   "actions": [
     { "act": "resp", "exe": { "status": 200, "body": { "ok": true }, "resume": "30m" } },
-    { "act": "pstr", "exe": { "table": { "name": "post", "access_group": "public" }, "data": { "at": "${timestamp}" } } },
+    { "act": "pstr", "exe": { "table": { "name": "post", "access_group": "public" }, "data": { "at": "${ticket[timestamp]}" } } },
     { "act": "req", "exe": { "method": "GET", "url": "https://eu73.skapi.dev/tg/eu73kXm2PqA9vLb4/poster" } }
   ]
 }
@@ -502,3 +606,401 @@ Do not register a ticket like this without the setting. Without a concurrency li
 
 Each round is one queued ticket run against the plan's month, two with Concurrency 1 (the waiting round, and the self-call's place in the line): 48 rounds a day, about 1,440 a month, or about 2,880 with the setting. On Trial, whose month holds 100, the loop stops at the figure with `QUOTA_EXCEEDED` at the Respond (or at the self-call's entry into the line) and the dashboard shows the banner; Standard holds 10,000 and Premium 100,000 before overage. A round with no wait (`"resume": "0m"`) is not a timer: each round is still a queued run against the month's figure, and the rounds follow one another as fast as the queue starts them, so the figure is what ends the loop. A `req` to itself with no Respond before it cannot be registered at all.
 
+## Walking a List
+
+A chain has no loop, but a ticket that calls itself can walk a list one item per round. It works with any API that hands a list out one item at a time: `limit=1`, and a cursor that says where to go on. Each round reads one item, handles it, and calls the ticket's own link with the next cursor.
+
+```json
+{
+  "ticket_id": "walk",
+  "description": "Handles the items of a list, one per round",
+  "concurrency": 1,
+  "condition": {
+    "method": "GET",
+    "params": [
+      { "key": "cursor", "operator": "=", "setValueWhenMatch": "" },
+      { "key": "cursor", "operator": "!=" }
+    ]
+  },
+  "actions": [
+    { "act": "resp", "exe": { "status": 200, "body": { "ok": true }, "resume": "0m" } },
+    {
+      "act": "req",
+      "exe": {
+        "method": "GET",
+        "url": "https://api.example.com/items",
+        "params": { "limit": 1, "cursor": "${params[cursor]}" },
+        "actions": [
+          {
+            "act": "cond",
+            "exe": {
+              "response": [
+                { "key": "body[items][0][id]", "operator": "!=", "placeholder": "ITEM" }
+              ]
+            }
+          },
+          {
+            "act": "req",
+            "exe": {
+              "method": "POST",
+              "url": "https://api.example.com/handle",
+              "headers": { "Content-Type": "application/json" },
+              "data": { "id": "${placeholder[ITEM]}", "item": "${response[body][items][0]}" }
+            }
+          },
+          {
+            "act": "cond",
+            "exe": {
+              "response": [
+                { "key": "body[next]", "operator": ">", "value": "" }
+              ]
+            }
+          },
+          {
+            "act": "req",
+            "exe": {
+              "method": "GET",
+              "url": "https://eu73.skapi.dev/tg/eu73kXm2PqA9vLb4/walk",
+              "params": { "cursor": "${response[body][next]}" }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
+The API in this example answers `GET https://api.example.com/items?limit=1&cursor=...` with one item and the cursor of the next:
+
+```json
+{ "items": [{ "id": "itm_1", "name": "First" }], "next": "itm_1" }
+```
+
+and with `"next": null` on the last item. Open the ticket's GET link once in a browser to start the walk.
+
+### The cursor rows
+
+`{ "key": "cursor", "operator": "=", "setValueWhenMatch": "" }` has an operator and no `value`, which compares with [`undefined`](/tickets/conditions.md#null-and-undefined): it matches when the link carries no `cursor`, and writes an empty one into the query. That is the first round, started by you. Without it `${params[cursor]}` would fail with `PATH_NOT_FOUND`, since a reference to a field that is not there does not resolve.
+
+`{ "key": "cursor", "operator": "!=" }` is the other alternative on the same key: it passes when a `cursor` is there, which is every later round.
+
+### The round
+
+`"resume": "0m"`. The Respond answers the caller and the rest runs at once as a queued run. It is also what allows the call to the ticket's own link further down (see [URL and address rules](/tickets/actions.md#url-and-address-rules)).
+
+`"params": { "limit": 1, "cursor": "${params[cursor]}" }` asks the API for one item, from the cursor this round was called with.
+
+`{ "key": "body[items][0][id]", "operator": "!=", "placeholder": "ITEM" }` passes when the answer holds an item, and captures its id. On an empty list it fails, and the walk ends.
+
+The `req` to `https://api.example.com/handle` is the work done for each item: replace it with your own actions. Inside the first `req`'s Then chain `${response}` is still the list's answer, so `${response[body][items][0]}` sends the whole item.
+
+`{ "key": "body[next]", "operator": ">", "value": "" }` passes while the API names a next cursor. An ordering operator never passes on `null`, so the last item stops here.
+
+The last `req` calls the ticket's own GET link with `cursor` set to `${response[body][next]}`, and the next round starts.
+
+### How it ends
+
+The round that finds no next cursor, or no item, fails its Check answer with `CONDITION_FAILED`, so no call to the link is made and the walk is over. **The last round of every walk is a failed row in the Log tab, by design**: a chain has no way to stop quietly, and a failed check is what keeps the self-call from running. The item of that round was still handled, since its `req` ran before the check.
+
+If the `req` that handles an item fails, the round stops there and so does the walk. Give it `"retry": true` when the walk must survive a slow answer.
+
+### Things to know about a walk
+
+- **`"concurrency": 1` is part of the recipe**, as in [Repeating Every 30 Minutes](#repeating-every-30-minutes): one walk at a time, and a second click on the link is refused with `TICKET_BUSY`. The link is still open, so anyone who has it can start a walk while none is running.
+- **Each round is two queued ticket runs** against the plan's month: the run after the Respond, and the self-call's place in the line. A list of 1,000 items is about 2,000 queued runs. On Trial, whose month holds 100, a walk stops after about 50 items with `QUOTA_EXCEEDED`.
+- **A cursor in a link can change shape.** Query string values are JSON-parsed when they parse, so a cursor of `1` arrives as the number `1`, and `true`, `null` or `1e5` arrive as something other than the text the API sent. For a cursor you do not control, call the POST link with a JSON body instead: make the condition `"method": "POST"` with the two `cursor` rows under `body`, read `${body[cursor]}`, and end the round with
+
+  ```json
+  {
+    "act": "req",
+    "exe": {
+      "method": "POST",
+      "url": "https://eu73.skapi.dev/tp/eu73kXm2PqA9vLb4/walk",
+      "headers": { "Content-Type": "application/json" },
+      "data": { "cursor": "${response[body][next]}" }
+    }
+  }
+  ```
+
+  A JSON body keeps every value as it was sent. Start that walk with a POST of an empty JSON body, `{}`, instead of opening a link.
+- **An API that refuses an empty cursor** on the first page needs the first cursor from you: start the walk with `?cursor=<the first cursor>` on the link.
+- **An array inside one request body cannot be walked.** When a webhook's body holds a list, such as `items: [...]`, of a length you do not know, no reference can pick "the next item": a reference cannot hold another reference, and nothing can hand "the rest" to the next round. Only fixed places can be read, `${body[items][0]}`, `${body[items][1]}` and so on, and the first one that is not there fails with `PATH_NOT_FOUND`. Ask the sender's API for the list one item at a time instead, as this ticket does.
+
+## Polling for New Items
+
+A ticket that keeps asking an API for new events: it handles them one after another while there are any, and asks again five minutes later when there are none. It is [Walking a List](#walking-a-list) with two changes: the place it has reached travels with every call, and an empty round calls the link again instead of ending the loop.
+
+```json
+{
+  "ticket_id": "poll",
+  "description": "Handles new events, and checks again every 5 minutes",
+  "concurrency": 1,
+  "condition": {
+    "method": "GET",
+    "params": [
+      { "key": "since", "operator": "=", "setValueWhenMatch": "0" },
+      { "key": "since", "operator": "!=" },
+      { "key": "wait", "operator": "=", "setValueWhenMatch": "0m" },
+      { "key": "wait", "operator": "!=" }
+    ]
+  },
+  "actions": [
+    { "act": "resp", "exe": { "status": 200, "body": { "ok": true }, "resume": "${params[wait]}" } },
+    {
+      "act": "req",
+      "exe": {
+        "method": "GET",
+        "url": "https://api.example.com/events",
+        "params": { "limit": 1, "since": "${params[since]}" },
+        "actions": [
+          {
+            "act": "cond",
+            "exe": {
+              "response": [
+                { "key": "body[events][0][id]", "operator": "!=", "placeholder": "EVENT" }
+              ]
+            },
+            "err": [
+              {
+                "act": "req",
+                "exe": {
+                  "method": "GET",
+                  "url": "https://eu73.skapi.dev/tg/eu73kXm2PqA9vLb4/poll",
+                  "params": { "since": "${params[since]}", "wait": "5m" }
+                }
+              }
+            ]
+          },
+          {
+            "act": "req",
+            "exe": {
+              "method": "POST",
+              "url": "https://api.example.com/handle",
+              "headers": { "Content-Type": "application/json" },
+              "data": { "id": "${placeholder[EVENT]}" }
+            },
+            "retry": true
+          },
+          {
+            "act": "req",
+            "exe": {
+              "method": "GET",
+              "url": "https://eu73.skapi.dev/tg/eu73kXm2PqA9vLb4/poll",
+              "params": { "since": "${response[body][events][0][ts]}", "wait": "0m" }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
+The API in this example answers `GET https://api.example.com/events?limit=1&since=...` with the oldest event after `since`, or an empty list:
+
+```json
+{ "events": [{ "id": "evt_7", "ts": 1791532099 }] }
+```
+
+Open the ticket's GET link once in a browser to start it, and switch the ticket off to stop it.
+
+### What travels with each call
+
+A ticket keeps nothing between rounds, so what the next round must know goes into the call that starts it:
+
+- **`since`** is the place the loop has reached. A round that handled an event calls the link with that event's `ts`; a round that found nothing passes on the `since` it was called with.
+- **`wait`** is how long the next round waits before it asks. `"resume": "${params[wait]}"` is a [reference in `resume`](/tickets/actions.md#after-the-answer-resume): `0m` after an event, so the events that are waiting are handled one right after another, and `5m` after an empty round.
+
+The four condition rows give both a value on the first round, the way `cursor` gets one in [Walking a List](#the-cursor-rows): a link without `since` starts from `0`, and one without `wait` does not wait.
+
+### An empty round
+
+When the API answers with no event, the Check answer fails. Its own `err` chain then calls the link with the same `since` and `"wait": "5m"`, and the next round answers and waits five minutes before it asks again. The self-call is accepted in an error chain because the Respond at the top of the ticket comes before it.
+
+**Every empty round is a failed row in the Log tab, by design**, with `CONDITION_FAILED`: an error chain cannot make its action succeed. The loop goes on all the same.
+
+### Things to know about polling
+
+- **Each round is two queued ticket runs**, the empty ones included: twelve empty rounds an hour are about 17,000 queued runs a month, more than Standard's 10,000. Wait longer between empty rounds where you can: `"wait": "1h"` is about 1,400 a month.
+- **A failed handler stops the loop.** When the `req` that handles an event fails, neither self-call runs. `"retry": true` tries it again first.
+- **`since` in a link is JSON-parsed** like any query value: a number arrives as a number, which is what this API takes back. For a value that must stay text, call the POST link with a JSON body, as described under [Walking a List](#things-to-know-about-a-walk).
+- **`"concurrency": 1`** keeps a second copy of the loop from starting; see [Repeating Every 30 Minutes](#repeating-every-30-minutes).
+
+## When a Record Is Created
+
+Every order in the `orders` table should get a receipt, wherever the order came from: the [payment webhook](#a-payment-webhook) above, an admin of your app, or you in the dashboard. Instead of adding the e-mail to each of those, this ticket runs by itself whenever a record is created in the table. It has no endpoint and nothing calls it.
+
+```json
+{
+  "ticket_id": "order-receipt",
+  "description": "A receipt and a notification for every new order",
+  "condition": {
+    "event": {
+      "type": "record_created",
+      "table": "orders"
+    },
+    "body": [
+      {
+        "key": "table[access_group]",
+        "operator": "=",
+        "value": "admin"
+      },
+      {
+        "key": "index[name]",
+        "operator": "=",
+        "value": "buyer"
+      },
+      {
+        "key": "index[value]",
+        "placeholder": "BUYER"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "act": "mail",
+      "exe": {
+        "template": "4f1c9e2b7a8d3c6e5b0f1a2d3e4c5b6a",
+        "user_id": "${placeholder[BUYER]}",
+        "placeholders": {
+          "payment": "${body[data][payment]}",
+          "amount": "${body[data][amount]}"
+        }
+      },
+      "retry": true
+    },
+    {
+      "act": "push",
+      "exe": {
+        "user_id": "${placeholder[BUYER]}",
+        "title": "Thank you for your order",
+        "body": "We received payment ${body[data][payment]}."
+      }
+    }
+  ]
+}
+```
+
+The record it reacts to is the one the payment webhook posts. In an event run, that record is `${body}`:
+
+```json
+{
+  "record_id": "9x2K4mQ1pL8vB3nR6tW5yZ0cA7dF",
+  "user_id": "f2b6c9e1-3a4d-4c8b-9e0f-1a2b3c4d5e6f",
+  "table": { "name": "orders", "access_group": "admin" },
+  "unique_id": "order-pay_a1B2c3",
+  "index": { "name": "buyer", "value": "5b0f9c2e-7d31-4a8e-9f6b-2c4d1e8a7b30" },
+  "data": { "payment": "pay_a1B2c3", "amount": 4200, "country": "KR", "note": "paid via card" }
+}
+```
+
+(The other keys of a record, such as `uploaded` and `ip`, are left out here. See [What an event run reads](/tickets/conditions.md#what-an-event-run-reads).)
+
+### The condition
+
+`"event": { "type": "record_created", "table": "orders" }` is what makes this an event ticket. On the dashboard it is **Runs on**: **A record is created**, with **Table** `orders`. The ticket runs once for each record created in a table of that name, a moment after the record exists. Updating or deleting a record does not run it.
+
+`"table[access_group]"` `=` `"admin"`. The event names the table by its name alone, and a table of the same name can exist in more than one access group. Anyone may post into a public `orders` table. This row keeps the ticket to the `admin` one, where only you and your admins can write, so what the record says can be trusted. Without it, a visitor could post a record that names any user as the buyer.
+
+`"index[name]"` `=` `"buyer"` and the capture row on `"index[value]"`. The webhook stored the buyer's user id as the record's index. The first row passes only for a record indexed that way, and the second captures the id as `BUYER`. A record in the table that has no such index does not pass, and then nothing runs, nothing is counted and nothing is logged.
+
+### The actions
+
+`"user_id": "${placeholder[BUYER]}"` on the `mail`. The e-mail goes to that user's own verified address, which the ticket never sees. A buyer with no verified address gets nothing, and the chain goes on. See [Sending to a user](/tickets/actions.md#sending-to-a-user). The template is a [custom e-mail](/email/email-templates.md#custom-e-mails) of your project, and its `${payment}` and `${amount}` placeholders are filled from the record's data.
+
+The `push` sends a [notification](/notification/send-notifications.md) to the devices the buyer registered. A buyer with none gets nothing.
+
+There is no Respond: nobody is waiting for an answer.
+
+### Things to know
+
+- **This ticket may not post a record.** Registration refuses a `pstr` in a ticket that runs on `record_created`, because the record it posts could start the ticket again. It also refuses a `req` to a ticket URL of your own project. To write something down from an event, call your own server, or use a ticket that runs on a request.
+- **The uploader is not the buyer here.** `${body[user_id]}` is who uploaded the record, which is you, the project owner, since the webhook ticket posted it. That is why the buyer comes from the index. A record your users post themselves carries their own id in `user_id`, and `${user[...]}` reads their account.
+- **A private record arrives without its data.** If `orders` were a private table, `${body[data]}` would be `null` and `${params[data_private]}` would be `true`. Keep what the ticket needs in the index or the tags, or read the record with a [`getr`](/tickets/actions.md#getr-read-records) that names `"user_id": "${body[user_id]}"`.
+- **Each run is one queued ticket run** of the month. The Log tab lists the runs with the record's id in place of a caller.
+- **It may run twice.** In rare cases an event is delivered again. A second receipt is harmless; an action that must not repeat needs its own guard on the receiving side.
+
+## When a User Signs Up
+
+A new member should get a welcome e-mail and a profile record, without the app having to remember to ask for either. This ticket runs once for every new account.
+
+```json
+{
+  "ticket_id": "welcome-user",
+  "description": "Welcome e-mail and a profile record for every new member",
+  "condition": {
+    "event": {
+      "type": "user_created"
+    },
+    "body": [
+      {
+        "key": "anonymous",
+        "operator": "=",
+        "value": false
+      }
+    ]
+  },
+  "actions": [
+    {
+      "act": "mail",
+      "exe": {
+        "template": "7c2e9a4b1d8f3e6a5b0c1d2e3f4a5b6c",
+        "user_id": "${body[user_id]}"
+      },
+      "retry": true
+    },
+    {
+      "act": "pstr",
+      "exe": {
+        "table": {
+          "name": "profiles",
+          "access_group": "authorized"
+        },
+        "unique_id": "profile-${body[user_id]}",
+        "data": {
+          "display_name": "${body[name]}",
+          "joined": "${body[timestamp]}"
+        },
+        "user_id": "${body[user_id]}"
+      }
+    }
+  ]
+}
+```
+
+In this run `${body}` is the new user:
+
+```json
+{
+  "user_id": "5b0f9c2e-7d31-4a8e-9f6b-2c4d1e8a7b30",
+  "email": "ada@example.com",
+  "email_verified": true,
+  "name": "Ada",
+  "locale": "US",
+  "access_group": 1,
+  "approved": "by_skapi:approved:1796973665000",
+  "timestamp": 1796973665000,
+  "anonymous": false
+}
+```
+
+### The condition
+
+`"event": { "type": "user_created" }`. On the dashboard: **Runs on**, **A user is created**. The ticket runs when the account first appears among your project's users, which is at its **first login**, or when an admin creates it. Someone who signed up and never logged in has not run it yet. With [signup confirmation](/authentication/signup-confirmation.md) on, the first login comes after the address is confirmed.
+
+`"anonymous"` `=` `false`. [Anonymous accounts](/authentication/anonymous-login.md) are accounts too and run the event. This row leaves them out.
+
+### The actions
+
+`"user_id": "${body[user_id]}"` on the `mail` sends the template to the new user's own verified address. If the address is not verified yet, nothing is sent and the chain goes on to the next action.
+
+The `pstr` posts a profile record **as the new user**, because of its `user_id`: the record belongs to them, so they can edit it later. `"unique_id": "profile-${body[user_id]}"` makes the post safe to repeat. Should the event ever be delivered twice, the second run updates the same record instead of adding one.
+
+A ticket that runs on `user_created` may post records, unlike one that runs on `record_created`: creating a record never creates a user, so the chain ends there. If another ticket watches the `profiles` table, this post starts it.
+
+### Things to know
+
+- **`${user}` is the new user too.** `${user[email]}` and `${body[email]}` read the same address, and a `user` row in the condition reads the same account.
+- **Only creation.** Nothing runs when a user verifies an address later, changes a profile or is deleted.
+- **Each run is one queued ticket run** of the month, and the Log tab lists the runs with the user's id. The run's log row holds what the run read, the e-mail address included.

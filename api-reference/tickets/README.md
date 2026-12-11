@@ -12,6 +12,7 @@ import type {
     TicketCondition,
     TicketConditionRow,
     TicketError,
+    TicketEvent,
     TicketReceipt,
 } from "skapi-js";
 ```
@@ -193,6 +194,7 @@ See [DatabaseResponse](/api-reference/data-types/README.md#databaseresponse)
 
 ```ts
 type TicketCondition = {
+    event?: TicketEvent; // Run the ticket on an event of the project instead of on a request. See TicketEvent below.
     return200?: boolean; // Answer 200 even when the consumption fails (webhook friendly). Never changes whether it fails.
     method?: 'GET' | 'POST'; // Absent = both allowed.
     signature?: { // An HMAC of the request, made with a secret shared with the sender. Verified first, over the raw body.
@@ -244,6 +246,23 @@ A `signature` that does not verify, for any reason, fails with `CONDITION_FAILED
 
 See [Conditions and Placeholders](/tickets/conditions.md)
 
+## TicketEvent
+
+```ts
+type TicketEvent =
+    | { type: 'record_created'; table: string } // Once for each record created in `table`. The table's name, written out; never a reference.
+    | { type: 'user_created' };                 // Once for each new account of the project: at its first login, or when an admin creates it.
+```
+
+`condition.event` makes a ticket run on the event, a moment after it, as a queued run. The ticket has no endpoint: [consumeTicket](#consumeticket) and its POST and GET URLs are refused with `EVENT_ONLY`. One event per ticket, fixed when the ticket is registered: registering it again with `event` added or removed is refused.
+
+- `body` rows and `${body}` read the record as `postRecord()` resolves with it ([RecordData](/api-reference/data-types/README.md#recorddata)), or the new user `{ user_id, email, email_verified, name, locale, access_group, approved, timestamp, anonymous }`. `user` rows and `${user}` read the record's uploader, or the new user. `${params}` is `{ event, event_id, time }`.
+- A record's `data` is `null` for a private record (`${params[data_private]}` is `true`), for data over 32 KB (`data_offloaded`) and for a record too large to carry (`data_omitted`).
+- Next to `event`, registration refuses `method`, `signature`, `ip`, `user_agent`, `headers`, `params`, `record_access`, `return200` and the ticket's `limit_per_user`. In a `record_created` ticket it also refuses a `pstr` at any depth, a `req` to a ticket URL of the same project, and a `req` whose scheme or host is a reference.
+- An event that does not pass the rows runs nothing and is not logged. Delivery is not exactly once and not in order.
+
+See [Event](/tickets/conditions.md#event)
+
 ## TicketConditionRow
 
 ```ts
@@ -290,7 +309,7 @@ type TicketAction =
         retry?: boolean;
     }
     | {
-        act: 'pstr'; // Post a record. Everything except user_id, condition and actions is the postRecord() payload. Any other key (notification, remove_bin, reference_private_key, progress) is refused at registration. Answers the record (RecordData), with updated_by?: string, the user who last updated it when that was not its uploader. Its ip carries the address only when the action posts as the record's uploader, as the project owner (no user_id) or as an admin in access group 99, else '' or '0.0.0.0' for a signed-out uploader.
+        act: 'pstr'; // Post a record. Everything except user_id, condition and actions is the postRecord() payload. Any other key (remove_bin, reference_private_key, progress) is refused at registration. Answers the record (RecordData), with updated_by?: string, the user who last updated it when that was not its uploader. Its ip carries the address only when the action posts as the record's uploader, as the project owner (no user_id) or as an admin in access group 99, else '' or '0.0.0.0' for a signed-out uploader.
         exe: {
             table: string | { // A plain name is { name } in the public group.
                 name: string;
@@ -309,6 +328,7 @@ type TicketAction =
             unique_id?: string; // A retried webhook then updates the same record instead of duplicating it.
             record_id?: string; // Update instead of create.
             reference?: string | null; // The record ID or unique ID of the record this one references.
+            notification?: { title: string; body: string }; // The text of the push notification sent to the uploader's subscribers when the record is created with table.subscription.notify_subscribers. Both required, together at most 3072 bytes. Ignored on an update.
             readonly?: boolean; // Needs user_id.
             source?: {
                 referencing_limit?: number; // Default: null (Infinite)
@@ -332,13 +352,40 @@ type TicketAction =
         retry?: boolean;
     }
     | {
+        act: 'getr'; // Read records, as getRecords() does. Needs at least one of record_id, unique_id, table and reference. Answers what getRecords() resolves with: { list, endOfList, startKey }, each item of list a RecordData. A query that matches nothing answers an empty list and is not a failure; a record named by record_id or unique_id that does not exist fails the action (ACTION_FAILED, detail code NOT_EXISTS), and that failure is not retried.
+        exe: {
+            record_id?: string; // One record, by its record ID.
+            unique_id?: string; // One record, by its unique ID.
+            table?: string | { // A plain name is { name }, with no access group filled in.
+                name: string;
+                access_group?: number | 'public' | 'authorized' | 'admin' | 'private'; // 0..99. Needed with index or tag.
+                subscription?: string; // A user ID: the subscription records of that user.
+            };
+            reference?: string; // The records that reference this record ID or unique ID.
+            index?: {
+                name: string | '$updated' | '$uploaded' | '$referenced_count' | '$user_id';
+                value: string | number | boolean;
+                condition?: 'gt' | 'gte' | 'lt' | 'lte' | 'eq' | '>' | '>=' | '<' | '<=' | '=';
+                range?: string | number | boolean;
+            };
+            tag?: string;
+            limit?: number; // How many records at most. Default 50.
+            ascending?: boolean;
+            startKey?: { [key: string]: any }; // The startKey of an earlier answer: read the page after it.
+            user_id?: string; // Read as this user: a user ID (UUID) once its references are filled in, not the project owner's own. Absent = the project owner, to whom a user's private record comes back with data { __is_private__: null } unless the owner was given access.
+            actions?: TicketAction[]; // The Then chain. Reads the answer as ${response}: ${response[list][0][record_id]}, ${response[endOfList]}.
+        };
+        err?: TicketAction[];
+        retry?: boolean;
+    }
+    | {
         act: 'req'; // HTTP request with a nested chain on its response. Answers the whole response: { status, headers, body }.
         exe: {
             url: string; // Starts with http:// or https:// and a hostname, and resolves to a public address. Values put in with ${...} are percent-encoded. A URL that is one whole reference is refused. Sent as a browser sends it: a tab or line break removed, a hostname outside ASCII IDNA-encoded, a space, another control character or a character outside ASCII in the path or query percent-encoded. A ticket URL of this project (/tp/, /tg/ or /tpa/<service_id>/) is refused unless a Respond comes before it, earlier in the same chain, in an earlier action's Then chain or in an ancestor chain, so the call runs as a queued run.
-            method?: 'GET' | 'POST' | 'PUT' | 'DELETE'; // Default GET. Written out, never a reference.
+            method?: 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS'; // Default GET. Written out, never a reference.
             secretName?: string; // A Secret Key of the project. Must exist at registration. ${CLIENT_SECRET} in the values of headers, data and params is its value. With it, the url's scheme and host must be written out.
             headers?: { [name: string]: string }; // Values templated. A Host or X-Skapi-Ticket header is refused: the engine sets both. A name that is not ASCII or holds ':', a line break or NUL is refused, and so is a value whose text outside ${...} holds a line break, NUL or a character outside Latin-1. A value that breaks that rule once its references are filled in fails the call (REQUEST_FAILED, reason 'invalid_header').
-            data?: any; // POST/PUT body. Sent as JSON when a content-type header says application/json, else form encoded.
+            data?: any; // The body of a POST, PUT or PATCH; not sent on the other methods. Sent as JSON when a content-type header says application/json, else form encoded. In a form body a nested value is sent under bracket keys: { metadata: { user_id: "u1" } } goes out as metadata[user_id]=u1 and { items: [{ price: "p" }] } as items[0][price]=p; a flat key such as "metadata[user_id]" still works; nested at most 32 levels, and never a list at the top, or the action fails with REQUEST_FAILED.
             params?: { [key: string]: any }; // Added to the query string on every method. A value that is not text is sent as compact JSON.
             actions?: TicketAction[]; // The Then chain, any action, run on an answer below 300. Reads the response as ${response}: ${response[status]}, ${response[headers][content-type]} (header names lowercase) and ${response[body][key]}; ${body} is still the request the ticket received. A cond in it checks the response.
         };
@@ -346,11 +393,12 @@ type TicketAction =
         retry?: boolean;
     }
     | {
-        act: 'mail'; // Send e-mail: a custom template of the project to one address. Answers the SUCCESS text of the send.
+        act: 'mail'; // Send e-mail: a custom template of the project to one address (to) or to one user (user_id). Exactly one of the two. Answers the SUCCESS text of the send.
         exe: {
             template: string; // The template's ID, as the Custom tab of Automated Emails and the upload reply show it. Literal; it must be stored when the ticket is registered.
-            to: string; // The recipient: one address, or a reference that gives one, such as "${user[email]}" or "${body[email]}".
-            placeholders?: { [name: string]: string | number | boolean }; // Values for the placeholders the template carries, by name: { "order": "${body[order][id]}" } fills ${order}. Templated. "service_name" and "email" (the recipient) are filled by default and may be overwritten here. Up to 30.
+            to?: string; // The recipient: one address, or a reference that gives one, such as "${user[email]}". An address read from the request (${body[...]}, ${params[...]}) lets any caller send the template to any address.
+            user_id?: string; // In place of to: a user ID, or a reference that gives one. The e-mail goes to that user's own verified address. When the ID names no user of this project, or the user has no verified address, nothing is sent and the action still succeeds, answering "SUCCESS: No e-mail sent. The user has no verified e-mail address." The answer and the log never hold the address.
+            placeholders?: { [name: string]: string | number | boolean }; // Values for the placeholders the template carries, by name: { "order": "${body[order][id]}" } fills ${order}. Templated. "service_name" and "email" (the recipient), and with user_id "name" (the user's name), are filled by default and may be overwritten here. Up to 30.
             actions?: TicketAction[]; // The Then chain. Reads the SUCCESS text as ${response}.
         };
         err?: TicketAction[];
@@ -367,11 +415,22 @@ type TicketAction =
         retry?: boolean;
     }
     | {
+        act: 'push'; // Send notification: a push notification to users of the project, on every device they registered with subscribeNotification(). Answers the text "SUCCESS: Notification queued."; there is no delivery receipt.
+        exe: {
+            user_id: string | string[]; // One user ID, a list of them, or a reference that gives either.
+            title: string; // Templated.
+            body: string; // Templated.
+            actions?: TicketAction[];
+        };
+        err?: TicketAction[];
+        retry?: boolean;
+    }
+    | {
         act: 'resp'; // Respond: answer the caller now, then stop or go on. One per run.
         exe: {
             status?: number | string; // 100 to 599, or a reference. Default 200. An error status is an answer, not a failure.
             body?: any; // Any JSON, templated. Absent: the receipt { tkid, hash }. A "stage" key is refused.
-            resume?: 'stop' | '0m' | string | number; // After the answer: "stop" (default), "0m" (go on at once, in the background), "10m" | "2h" | "3d" (after that delay, rounded to the nearest whole minute: the run starts a few seconds after that :00), or a time in milliseconds since the epoch (a literal in the past is refused, a fixed time starts on the second). A run that goes on is a queued run, metered per month.
+            resume?: 'stop' | '0m' | string | number; // After the answer: "stop" (default), "0m" (go on at once, in the background), "10m" | "2h" | "3d" (after that delay, rounded to the nearest whole minute: the run starts a few seconds after that :00), or a time in milliseconds since the epoch (a literal in the past is refused, a fixed time starts on the second). May be a reference that gives one of these, such as "${params[wait]}". A run that goes on is a queued run, metered per month.
         };
         err?: TicketAction[];
     }
@@ -385,7 +444,7 @@ type TicketAction =
 
 ```
 
-Every string value of `exe` is templated right before the action runs (for `req`: `url`, `headers`, `data` and `params`; for `resp`: `status`, `body` and `resume`; `method`, `secretName`, a Then chain's `actions` and every part of a `cond` are not). Only text inside `${ }` is a reference, and everything outside it is used as written: `"orders"` and `"order[id]"` are plain text. A string that is exactly one `${...}` keeps the value's type; inside longer text the value becomes text. `$${...}` writes a literal `${...}`.
+Every string value of `exe` is templated right before the action runs (for `req`: `url`, `headers`, `data` and `params`; for `mail`: `to`, `user_id` and `placeholders`; for `resp`: `status`, `body` and `resume`; `method`, `secretName`, the `template` of a `mail`, both keys of a `nlsd`, a Then chain's `actions` and every part of a `cond` are not). Only text inside `${ }` is a reference, and everything outside it is used as written: `"orders"` and `"order[id]"` are plain text. A string that is exactly one `${...}` keeps the value's type; inside longer text the value becomes text. `$${...}` writes a literal `${...}`.
 
 | reference | reads |
 |---|---|
@@ -396,7 +455,7 @@ Every string value of `exe` is templated right before the action runs (for `req`
 | `${user}`, `${user[key]}` | the consumer's attributes. `consumeTicket()` with `auth: true` only |
 | `${ip}`, `${user_agent}`, `${method}` | the caller's IP address, user agent and HTTP method |
 | `${record_access}` | the record id the condition's `record_access` names. `consumeTicket()` with `auth: true` only |
-| `${response}`, `${response[key]}` | the answer of the enclosing action, in its Then chain (`actions`) only: the record a `pstr` posted, the response of a `req` (`status`, `headers`, `body`), the SUCCESS text of a grant or a send |
+| `${response}`, `${response[key]}` | the answer of the enclosing action, in its Then chain (`actions`) only: the record a `pstr` posted, the records a `getr` read (`list`, `endOfList`, `startKey`), the response of a `req` (`status`, `headers`, `body`), the SUCCESS text of a grant or a send |
 | `${error}`, `${error[key]}` | in an `err` chain: `code`, `message`, `detail`, `action`, `path` |
 | `${ticket}`, `${ticket[key]}` | this consumption: `id`, `service`, `owner`, `consume_id`, `timestamp`, `hash` |
 | `${CLIENT_SECRET}` | reserved: see below |
@@ -419,6 +478,7 @@ type TicketError = {
         'TICKET_EXHAUSTED' |
         'USER_LIMIT_REACHED' |
         'TICKET_BUSY' |
+        'EVENT_ONLY' |
         'ISSUER_CANNOT_CONSUME' |
         'AUTH_REQUIRED' |
         'METHOD_NOT_ALLOWED' |
@@ -435,7 +495,7 @@ type TicketError = {
     message: string; // Human readable, one sentence.
     stage: 'ticket' | 'condition' | 'action';
     action?: { // Only when stage is 'action'.
-        act: 'acsg' | 'acsr' | 'pstr' | 'req' | 'mail' | 'nlsd' | 'resp' | 'cond';
+        act: 'acsg' | 'acsr' | 'pstr' | 'getr' | 'req' | 'mail' | 'nlsd' | 'push' | 'resp' | 'cond';
         path: string; // The failed action's place in the ticket, such as "actions[1].err[0]".
     };
     detail?: { [key: string]: any }; // Code specific, such as { field, keys } on CONDITION_FAILED, { status, body } or { reason } on REQUEST_FAILED, and { concurrency, running, waiting, self_calling } on TICKET_BUSY. See the error table.
