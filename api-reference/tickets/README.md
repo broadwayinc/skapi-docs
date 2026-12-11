@@ -325,7 +325,7 @@ type TicketAction =
             data?: any;
             index?: { name: string; value: string | number | boolean };
             tags?: string[];
-            unique_id?: string; // A retried webhook then updates the same record instead of duplicating it.
+            unique_id?: string; // One record in the project can have it at a time: a post with a unique ID that a record already has is refused ('Unique ID "<id>" is already taken.') and the chain stops there. It does not update the record.
             record_id?: string; // Update instead of create.
             reference?: string | null; // The record ID or unique ID of the record this one references.
             notification?: { title: string; body: string }; // The text of the push notification sent to the uploader's subscribers when the record is created with table.subscription.notify_subscribers. Both required, together at most 3072 bytes. Ignored on an update.

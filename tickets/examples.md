@@ -4,7 +4,7 @@ Ten tickets, each explained line by line. Paste any of them into the **Edit as J
 
 ## A Payment Webhook
 
-Your payment provider reports a completed payment. The ticket records the order, lifts the buyer's access group, and asks your fulfilment API to ship. The whole ticket:
+Your payment provider reports a completed payment. The ticket lifts the buyer's access group, records the order, and asks your fulfilment API to ship. The provider may send the same event more than once, so the ticket is built so that an event sent again does not ship a second time. The whole ticket:
 
 ```json
 {
@@ -38,6 +38,13 @@ Your payment provider reports a completed payment. The ticket records the order,
   },
   "actions": [
     {
+      "act": "acsg",
+      "exe": {
+        "group": 2,
+        "user_id": "${placeholder[BUYER]}"
+      }
+    },
+    {
       "act": "pstr",
       "exe": {
         "table": {
@@ -55,28 +62,6 @@ Your payment provider reports a completed payment. The ticket records the order,
           "country": "${body[payment][customer][country]}",
           "note": "paid via ${body[payment][payment_methods][0]}"
         }
-      },
-      "err": [
-        {
-          "act": "req",
-          "exe": {
-            "url": "https://hooks.example.com/alert",
-            "method": "POST",
-            "headers": {
-              "content-type": "application/json"
-            },
-            "data": {
-              "text": "order record failed: ${error[message]}"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "act": "acsg",
-      "exe": {
-        "group": 2,
-        "user_id": "${placeholder[BUYER]}"
       }
     },
     {
@@ -119,7 +104,22 @@ Your payment provider reports a completed payment. The ticket records the order,
             }
           }
         ]
-      }
+      },
+      "err": [
+        {
+          "act": "req",
+          "exe": {
+            "url": "https://hooks.example.com/alert",
+            "method": "POST",
+            "headers": {
+              "content-type": "application/json"
+            },
+            "data": {
+              "text": "order ${body[payment][id]} needs a look: ${error[message]}"
+            }
+          }
+        }
+      ]
     }
   ]
 }
@@ -171,25 +171,23 @@ These `${timestamp}`, `${signature}` and `${body}` are the signature's own token
 
 `{ "key": "type", "operator": "=", "value": "payment.completed" }`. `type` is a top-level key of the event. Any other event type fails here with `CONDITION_FAILED` and `detail: { field: "body", keys: ["type"] }`, answered 200 because of `return200`, and logged, because it carried a valid signature and so came from your provider.
 
-`{ "key": "payment[metadata][user_id]", "placeholder": "BUYER" }`. A capture-only row: no operator, no value. The key is a path in the event body, written without `${ }`: `payment`, then its `metadata`, then `user_id`, which you set when you create the payment with the provider (`metadata: { user_id: <the Skapi user id> }`). The value is remembered as `BUYER`, a shorter name for a value two actions use. A payment without it does not fail here; the first action that reads `${placeholder[BUYER]}` raises `PLACEHOLDER_MISSING` instead.
+`{ "key": "payment[metadata][user_id]", "placeholder": "BUYER" }`. A capture-only row: no operator, no value. The key is a path in the event body, written without `${ }`: `payment`, then its `metadata`, then `user_id`, which you set when you create the payment with the provider (`metadata: { user_id: <the Skapi user id> }`). The value is remembered as `BUYER`, a shorter name for a value three actions use. A payment without it does not fail here; the first action that reads `${placeholder[BUYER]}` raises `PLACEHOLDER_MISSING` instead.
 
 ### The actions
 
-**`actions[0]`: post the order record.**
+**`actions[0]`: lift the buyer's access group.**
+
+`{ "act": "acsg", "exe": { "group": 2, "user_id": "${placeholder[BUYER]}" } }` sets the buyer to access group `2`, so records posted with `access_group: 2` become readable to them. It answers the SUCCESS text the grant returns. It comes before the post so that a run that fails here has posted nothing and can be sent again. It also runs on every repeat of the event: setting group `2` again changes nothing while the buyer is still in group `2`, but if you moved the buyer to another group since, a repeat puts them back in `2`. If that must not happen, put this action after the post and give it an `err` chain like the one of `actions[2]`, since a repeat will not reach it.
+
+**`actions[1]`: post the order record.**
 
 `"table": { "name": "orders", "access_group": "admin" }`. The record goes into `orders`, readable by admins only. The name has no `${ }`, so it is the text `orders`.
 
-`"unique_id": "order-${body[payment][id]}"`. A reference inside text: the payment id `pay_a1B2c3` becomes the unique id `order-pay_a1B2c3`. When the provider retries the event, the same unique id makes this an update of the same record instead of a second record.
+`"unique_id": "order-${body[payment][id]}"`. A reference inside text: the payment id `pay_a1B2c3` becomes the unique id `order-pay_a1B2c3`. A unique id belongs to one record at a time in a project, and this is what keeps an event that is sent again from being handled twice. When the provider sends the same event again, this post is refused: the action fails with `ACTION_FAILED` and `Unique ID "order-pay_a1B2c3" is already taken.`, and the chain stops here. The record is not updated, no second record is made, and the fulfilment API below is not asked again. See [When the same event comes again](#when-the-same-event-comes-again).
 
 `"index": { "name": "buyer", "value": "${placeholder[BUYER]}" }`. A value that is one whole reference keeps its type, so the index value is the captured user id, and `getRecords({ table: { name: 'orders', access_group: 'admin' }, index: { name: 'buyer', value: userId } })` finds one buyer's orders.
 
 `"data"`. Four keys, each read from the event. `payment` and `amount` are whole references and keep their types, so `amount` is the number the provider sent (`4200`, in the smallest unit of the currency). `country` reads a nested key. `note` puts a list element into text and becomes `paid via card`.
-
-`"err"`. When the post fails, this chain runs. It is one `req` action that POSTs `{ "text": "order record failed: <the message>" }` to an alert hook, `${error[message]}` being the failed action's message. After it the consumption stops and answers the `pstr` failure; the alert cannot make it succeed.
-
-**`actions[1]`: lift the buyer's access group.**
-
-`{ "act": "acsg", "exe": { "group": 2, "user_id": "${placeholder[BUYER]}" } }` sets the buyer to access group `2`, so records posted with `access_group: 2` become readable to them. It answers the SUCCESS text the grant returns.
 
 **`actions[2]`: call your fulfilment API.**
 
@@ -199,9 +197,21 @@ These `${timestamp}`, `${signature}` and `${body}` are the signature's own token
 
 The `pstr` after it reads the response as `${response[...]}`: a `shipments` record is posted with the body's `shipment.id` and `carrier` (`${response[body][shipment][id]}`, `${response[body][carrier]}`), and `${body[payment][id]}` still reads the provider's event, as it does at every depth.
 
+`"err"`. When this action fails, in the call itself or anywhere in its Then chain, this chain runs. It is one `req` action that POSTs `{ "text": "order pay_a1B2c3 needs a look: <the message>" }` to an alert hook, `${error[message]}` being the failed action's message. After it the consumption stops and answers the failure; the alert cannot make it succeed. The alert sits here because this is the failure that needs you: the order record is already posted, so sending the event again will not reach this action. A failure at `actions[0]`, or at `actions[1]` for another reason than a unique ID already taken, raises no alert: it is in the Log tab, nothing after it ran, and the event can be sent again.
+
+### When the same event comes again
+
+A sender may deliver one event twice, and you may send one again by hand from the provider's side. What the ticket does depends on how far the earlier run got:
+
+- **The earlier run went through.** `actions[0]` sets access group `2` again. `actions[1]` is refused with `Unique ID "order-pay_a1B2c3" is already taken.`, the chain stops, and nothing is shipped twice. Because of `return200` the provider is answered 200 with that error in the body, and the Log tab shows the repeat as a failed row.
+- **The earlier run failed at `actions[0]`.** No record was posted, so the whole chain runs when the event is sent again.
+- **The earlier run failed at `actions[2]`**, the fulfilment API being down, say. The order record is there, so a repeat stops at `actions[1]` and the fulfilment API is not called. The alert of the `err` chain is how you learn of it, and the order is yours to send on by hand.
+
+This ticket puts the post before the action that must happen once. A ticket whose every action is safe to repeat does better with the post last, and one that must stop a repeat before any work reads first; see [A record posted once](/tickets/actions.md#a-record-posted-once). All of this is about an event that comes again after the earlier run has posted. Two copies that run in the same instant can both get past the post; that section says how to keep them apart.
+
 ### What you see afterwards
 
-Consuming the ticket writes a log row whose `outcome.actions` lists the actions with their results, and whose `outcome.placeholders` holds `BUYER`. The `orders` table has one record per payment, indexed by buyer. The buyer is in access group `2`.
+Consuming the ticket writes a log row whose `outcome.actions` lists the actions with their results, and whose `outcome.placeholders` holds `BUYER`. The `orders` table has one record per payment, indexed by buyer: an event that is sent again later adds none. The buyer is in access group `2`.
 
 ## A Coupon Link
 
@@ -923,7 +933,7 @@ There is no Respond: nobody is waiting for an answer.
 
 ## When a User Signs Up
 
-A new member should get a welcome e-mail and a profile record, without the app having to remember to ask for either. This ticket runs once for every new account.
+A new member should get a profile record and a welcome e-mail, without the app having to remember to ask for either. This ticket runs once for every new account.
 
 ```json
 {
@@ -943,14 +953,6 @@ A new member should get a welcome e-mail and a profile record, without the app h
   },
   "actions": [
     {
-      "act": "mail",
-      "exe": {
-        "template": "7c2e9a4b1d8f3e6a5b0c1d2e3f4a5b6c",
-        "user_id": "${body[user_id]}"
-      },
-      "retry": true
-    },
-    {
       "act": "pstr",
       "exe": {
         "table": {
@@ -964,6 +966,14 @@ A new member should get a welcome e-mail and a profile record, without the app h
         },
         "user_id": "${body[user_id]}"
       }
+    },
+    {
+      "act": "mail",
+      "exe": {
+        "template": "7c2e9a4b1d8f3e6a5b0c1d2e3f4a5b6c",
+        "user_id": "${body[user_id]}"
+      },
+      "retry": true
     }
   ]
 }
@@ -993,9 +1003,11 @@ In this run `${body}` is the new user:
 
 ### The actions
 
-`"user_id": "${body[user_id]}"` on the `mail` sends the template to the new user's own verified address. If the address is not verified yet, nothing is sent and the chain goes on to the next action.
+The `pstr` posts a profile record **as the new user**, because of its `user_id`: the record belongs to them, so they can edit it later.
 
-The `pstr` posts a profile record **as the new user**, because of its `user_id`: the record belongs to them, so they can edit it later. `"unique_id": "profile-${body[user_id]}"` makes the post safe to repeat. Should the event ever be delivered twice, the second run updates the same record instead of adding one.
+`"unique_id": "profile-${body[user_id]}"` belongs to one record at a time. Should the event be delivered again after the first run has posted, the second run's post is refused with `ACTION_FAILED` and `Unique ID "profile-5b0f9c2e-7d31-4a8e-9f6b-2c4d1e8a7b30" is already taken.`, and the run stops there: the profile is left as it is, and the welcome e-mail after it is not sent a second time. That is why the post comes first. The Log tab shows the second run as a failed row. See [A record posted once](/tickets/actions.md#a-record-posted-once).
+
+`"user_id": "${body[user_id]}"` on the `mail` sends the template to the new user's own verified address. If the address is not verified yet, nothing is sent and the action still succeeds.
 
 A ticket that runs on `user_created` may post records, unlike one that runs on `record_created`: creating a record never creates a user, so the chain ends there. If another ticket watches the `profiles` table, this post starts it.
 

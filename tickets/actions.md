@@ -57,10 +57,8 @@ On a failure the count is not consumed, the per-user counter is not incremented,
 :::warning No rollback
 There is no rollback. When the second action fails, the record the first one posted stays posted, and the sender may retry the whole request. Make every ticket safe to repeat:
 
-- Give a `pstr` action a `unique_id` built from something unique in the request, such as `order-${body[payment][id]}`. A retried webhook then **updates** the same record instead of creating a second one.
-- Turn on `return200` for webhooks that retry on non-2xx answers, so a consumption that was refused on purpose (an event type you do not handle, say) is not retried for days.
-
-Together these keep a retried webhook idempotent.
+- Give a `pstr` action a `unique_id` built from something unique in the request, such as `order-${body[payment][id]}`. A unique ID belongs to one record at a time: when the request comes again, that post is **refused** with `Unique ID "order-pay_a1B2c3" is already taken.` and the chain stops there. The record is not updated and no second one is made. Where the post sits in the chain decides what a repeated request does; see [A record posted once](#a-record-posted-once).
+- Turn on `return200` for webhooks that retry on non-2xx answers, so a consumption that was refused on purpose (an event type you do not handle, say, or a repeat stopped at the post) is not retried for days.
 :::
 
 ### Limits and the time budget
@@ -176,7 +174,7 @@ The record is described the way `postRecord()` takes it:
 
 - **Where it goes.** `table` is the table, as `{ "name": "orders", "access_group": "admin" }` or a plain name such as `"orders"`, which is read as `{ "name": "orders" }`. `access_group` is who can read the record: `"public"`, `"authorized"`, `"admin"`, `"private"` or a number from 0 to 99; left out, the record is public on a create and unchanged on an update, and `"private"` needs `user_id`. `table.subscription` holds the subscription flags, needs `user_id`, and `null` clears them on an update. See [Creating Records](/database/create.md), [Access Restrictions](/database/access-restrictions.md) and [Subscription options](/database/subscription.md#subscription-options-overview).
 - **What it holds.** `data` is the record's data, any JSON. `index` is one `{ "name", "value" }` pair to query the record by, the value text, a number or a boolean. `tags` is a list of tags. See [Indexing](/database/indexing.md) and [Tags](/database/tags.md).
-- **Which record.** `unique_id` is a name of your own for the record: posting the same unique ID again updates that record, so a retried webhook does not duplicate it. `record_id` updates that record instead of creating one. See [Unique ID](/database/unique-id.md) and [Updating Records](/database/update-record.md).
+- **Which record.** `unique_id` is a name of your own for the record, and one record in the project can have it at a time: a post with a unique ID that a record already has is refused, and never updates that record ([A record posted once](#a-record-posted-once)). `record_id` updates a record instead of creating one, and takes the record's ID or its unique ID. See [Unique ID](/database/unique-id.md) and [Updating Records](/database/update-record.md).
 - **Relations and flags.** `reference` is the record ID or unique ID of a record this one refers to, `source` the rules for the records that reference this one, and `readonly: true` makes the record read-only, which needs `user_id`. See [Referencing](/database/referencing.md), [Reference source settings](/database/referencing.md#reference-source-settings-in-postrecord) and [Readonly Record](/database/update-record.md#readonly-record).
 - **The notification.** `notification`, as `{ "title": "...", "body": "..." }`, is the text of the push notification the uploader's subscribers get when the record is created with `table.subscription.notify_subscribers`. Both are needed, together at most 3072 bytes. Without it subscribers see a default text, and it is ignored on an update. See [Notifications](/database/subscription.md#notifications).
 - **Who posts it.** `user_id`, a user ID or a reference that gives one; see [Who posts the record](#who-posts-the-record).
@@ -214,9 +212,48 @@ A payment webhook saving the order as a record of the buyer, under a unique ID b
 }
 ```
 
-:::tip
-A `unique_id` makes a retried webhook **update** the same record instead of duplicating it. Build it from the sender's own id for the event or the object, as above. See [Unique ID](/database/unique-id.md).
-:::
+### A record posted once
+
+A `unique_id` belongs to one record at a time in a project. The first post creates the record. A later post that would create a record with the same `unique_id` is refused, whatever table it names and whoever posts it: the action fails with `ACTION_FAILED` and the `detail` below, and the record that has the ID is left as it is.
+
+```json
+{ "code": "INVALID_REQUEST", "message": "Unique ID \"order-pay_a1B2c3\" is already taken." }
+```
+
+So a `unique_id` built from the sender's own id for the event or the object, as above, keeps a request that comes again from making a second record. Once that record is deleted the ID is free again, and the same request then runs as a first one. See [Unique ID](/database/unique-id.md). What it does not do:
+
+- **It does not update the record.** To update, name the record in `record_id`, by its record ID or its unique ID. A `record_id` that no record has fails the action with code `NOT_EXISTS` and `Record "order-pay_a1B2c3" does not exists.`, so there is no single action that creates the record the first time and updates it after.
+- **It does not let the chain go on.** The refusal is a failure like any other: the `err` chain of the `pstr` runs and [the consumption stops](#how-a-chain-runs). An `err` chain cannot hand the run back to the chain it came from. `retry` does not change it either: the post is tried again and refused on every try.
+- **It does not stop two copies that run at the same moment.** The refusal is sure for a request that comes after the first post is done. When two posts with the same `unique_id` land in the same instant, both can go through and leave two records with that unique ID. A unique ID guards against a request that comes again later, not against two copies that run together. To keep copies apart, give the ticket [Concurrency](/tickets/introduction.md#one-at-a-time-concurrency) `1`: its consumptions then run one at a time, and a second copy waits until the first has ended, or is refused, as its **When full** says.
+
+That makes the place of the post in the chain the thing to decide. A repeated request does one of three things:
+
+- **The post before the work that must happen once.** A repeat stops at the post, and nothing after it runs a second time. Put the actions that are safe to repeat before the post. An `acsg` is one only when setting that group again is always right: it sets the group on every repeat, also after you changed it by hand. A run that failed after the post is not finished by sending the request again, since the repeat stops at the post too; give those later actions an `err` chain that tells you. [A Payment Webhook](/tickets/examples.md#a-payment-webhook) is built this way.
+- **The post last.** A request that failed on the way has posted nothing, so sending it again runs the whole chain and finishes it. Every action before the post runs on every repeat, also when the earlier request went through, and that repeat then fails at the post. Use it when every action before the post is safe to repeat.
+- **A read first, the post last.** A [`getr`](#getr-read-records) at the top of the chain reads the table by an index that holds the same id, and a Check answer in its Then chain passes only when no record is there:
+
+```json
+{
+  "act": "getr",
+  "exe": {
+    "table": { "name": "orders", "access_group": "admin" },
+    "index": { "name": "payment", "value": "${body[payment][id]}" },
+    "limit": 1,
+    "actions": [
+      {
+        "act": "cond",
+        "exe": {
+          "response": [{ "key": "list[0][record_id]", "operator": "=" }]
+        }
+      }
+    ]
+  }
+}
+```
+
+The row has an operator and no `value`, which reads "there is no first record" ([Null and undefined](/tickets/conditions.md#null-and-undefined)). The `pstr` at the end of the chain carries that same `index` and the `unique_id`. A repeat of a request that went through fails at the Check answer with `CONDITION_FAILED` before any work, and a request that failed before the post runs whole when it is sent again. Read by an index, not by `unique_id`: a `getr` by a unique ID that no record has fails the action, so the first request would stop there. The read can miss a record posted a moment before, so two copies of one request that arrive together may both pass it and both do the work, and the post at the end does not always stop the second one, as said above.
+
+In all three, a repeat that is stopped is a failed consumption, answered 400. A sender that retries on that answer keeps sending the request: turn on [`return200`](/tickets/conditions.md#return200-and-method), or put a [Respond](#resp-answer-the-caller) in the `err` chain of the action that stops the repeat.
 
 ### Who posts the record
 

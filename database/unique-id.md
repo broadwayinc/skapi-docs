@@ -1,7 +1,7 @@
 # Unique ID
 
 When uploading a record with [`postRecord()`](/api-reference/database/README.md#postrecord), you can set a unique ID for the record. This unique ID can be used to fetch the record later.
-Unique ID must be a string and must be unique across all records in the table.
+Unique ID must be a string and must be unique across all records in the project.
 
 This feature is useful when you want to create a record with a unique identifier, such as a order ID, or any other unique identifier.
 
