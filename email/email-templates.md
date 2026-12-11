@@ -177,6 +177,7 @@ The **Custom** tab holds templates that no event sends on its own: a ticket send
 - Send a template to the tab's **Set Template** address the way you send any other, from your project's email address. The reply names its **template ID**, and the list shows the ID next to the subject with a button that copies it.
 - No template carries an **In use** chip and the preview offers no **Use as** button: a custom template is never the current template of anything, and nothing is sent until a ticket names it. The tab keeps up to **100** templates; the next one is refused with a reply. Delete templates you no longer need by ticking their rows and clicking the trash icon. A ticket whose template was deleted fails that action when it runs.
 - **Placeholders.** `${service_name}` and `${email}`, the recipient, are filled in by default. Any other `${name}` you write, such as `${order}` or `${name}`, is filled in by the ticket, which gives the values under `placeholders`; a name the ticket does not give stays as written. None is required.
+- A ticket sends a custom e-mail from your project's email alias, so the project must have one when the ticket runs. Should the alias be removed later, the Send e-mail action fails and nothing is sent until an alias is registered again on the `Settings` page.
 - Each e-mail a ticket sends counts as one e-mail send of the month, like a newsletter to one subscriber. See [Sending limits](/email/newsletters.md#sending-limits).
 
 ## Overriding the template for a single call

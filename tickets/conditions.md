@@ -620,7 +620,7 @@ On the dashboard, pick the event in **Runs on**, in the **Ticket** section: **A 
 |---|---|---|
 | a **private** record (`table.access_group` is `"private"`) | `null`: a ticket never reads users' private data | `data_private: true` |
 | a record whose data is over 32 KB, which Skapi keeps as a file ([Large Record Data](/database/create.md#large-record-data)) | `null` | `data_offloaded: true` |
-| a record too large to travel with the event, when it could not be read again | `null` | `data_omitted: true` |
+| a record whose data could not travel with the event, when it could not be read again | `null` | `data_omitted: true` |
 
 A `body` row on `data[...]` does not match such a record, so the ticket does not run for it. To run anyway, leave `data` out of the rows and read the record afterwards with a [`getr`](/tickets/actions.md#getr-read-records) (`"record_id": "${body[record_id]}"`, and `"user_id": "${body[user_id]}"` for a private one). Data the app [encrypted](/database/encryption.md) is unreadable to a ticket in every case.
 

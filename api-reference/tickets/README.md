@@ -257,7 +257,7 @@ type TicketEvent =
 `condition.event` makes a ticket run on the event, a moment after it, as a queued run. The ticket has no endpoint: [consumeTicket](#consumeticket) and its POST and GET URLs are refused with `EVENT_ONLY`. One event per ticket, fixed when the ticket is registered: registering it again with `event` added or removed is refused.
 
 - `body` rows and `${body}` read the record as `postRecord()` resolves with it ([RecordData](/api-reference/data-types/README.md#recorddata)), or the new user `{ user_id, email, email_verified, name, locale, access_group, approved, timestamp, anonymous }`. `user` rows and `${user}` read the record's uploader, or the new user. `${params}` is `{ event, event_id, time }`.
-- A record's `data` is `null` for a private record (`${params[data_private]}` is `true`), for data over 32 KB (`data_offloaded`) and for a record too large to carry (`data_omitted`).
+- A record's `data` is `null` for a private record (`${params[data_private]}` is `true`), for data over 32 KB (`data_offloaded`) and for a record whose data could not be carried and could not be read again (`data_omitted`).
 - Next to `event`, registration refuses `method`, `signature`, `ip`, `user_agent`, `headers`, `params`, `record_access`, `return200` and the ticket's `limit_per_user`. In a `record_created` ticket it also refuses a `pstr` at any depth, a `req` to a ticket URL of the same project, and a `req` whose scheme or host is a reference.
 - An event that does not pass the rows runs nothing and is not logged. Delivery is not exactly once and not in order.
 
@@ -393,7 +393,7 @@ type TicketAction =
         retry?: boolean;
     }
     | {
-        act: 'mail'; // Send e-mail: a custom template of the project to one address (to) or to one user (user_id). Exactly one of the two. Answers the SUCCESS text of the send.
+        act: 'mail'; // Send e-mail: a custom template of the project to one address (to) or to one user (user_id). Exactly one of the two. The project needs an email alias. Answers the SUCCESS text of the send.
         exe: {
             template: string; // The template's ID, as the Custom tab of Automated Emails and the upload reply show it. Literal; it must be stored when the ticket is registered.
             to?: string; // The recipient: one address, or a reference that gives one, such as "${user[email]}". An address read from the request (${body[...]}, ${params[...]}) lets any caller send the template to any address.
@@ -405,7 +405,7 @@ type TicketAction =
         retry?: boolean;
     }
     | {
-        act: 'nlsd'; // Send newsletter: a stored newsletter of a group to every subscriber of the group. Answers the SUCCESS text of the send.
+        act: 'nlsd'; // Send newsletter: a stored newsletter of a group to every subscriber of the group. The project needs an email alias. Answers the SUCCESS text of the send.
         exe: {
             group: 'public' | 'authorized' | number | string; // "public", "authorized", a number from 2 to 99, or a named group. Literal.
             newsletter: string; // The newsletter's message_id (getNewsletters()). Literal; it must be stored under the group when the ticket is registered.
