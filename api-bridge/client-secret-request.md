@@ -23,7 +23,7 @@ Click **+ Register Secret** and fill in the form:
 - **Name**: the label your client passes as `secretName` in [`forwardRequest()`](/api-reference/api-bridge/README.md#forwardrequest). Up to 16 characters.
 - **Secret Value**: the key itself. It is kept on the server and your client never receives it. Skapi puts it in place of `$CLIENT_SECRET` in the `data`, `params`, `headers` or `url` of a forwarded request.
 - **Locked**: when ticked, only signed-in users can call `forwardRequest()` with this key. Unticked, any visitor of your app can.
-- **Destinations**: optional. Comma-separated URLs this key may be sent to, such as `https://api.example.com/v1`. A request to any other URL is refused. Leave it empty to allow any URL. See [Restricting Where a Key Can Be Sent](#restricting-where-a-key-can-be-sent).
+- **Destinations**: optional. Comma-separated URLs this key may be sent to, such as `https://api.example.com/v1`. A request to any other URL is refused. Leave it empty to allow any URL, which leaves the key open to being exposed: the list then shows a warning icon in place of the key icon before its name. See [Restricting Where a Key Can Be Sent](#restricting-where-a-key-can-be-sent).
 
 Click **Register**. Click a row to change a key's value, lock or destinations, or to delete it, and tick rows to delete several at once. Requests that use a deleted key start failing.
 
@@ -97,6 +97,10 @@ Two things it cannot do:
 ## Restricting Where a Key Can Be Sent
 
 `forwardRequest()` takes its `url` from your frontend code, so anyone who can call it can also choose where the request goes. For a key that is not **Locked**, that includes visitors who are not signed in. Without a restriction, a key can be sent to any address, including one that records it.
+
+:::warning A key with no destinations can be exposed
+When **Destinations** is empty, the key can be sent to any URL, so anyone who can call `forwardRequest()` with it can send it to an address that records the value. On the **Secret Keys** page, such a key shows a warning icon in place of the key icon before its name, and hovering the icon says so. Set destinations on the key to limit where it can be sent.
+:::
 
 Set **Destinations** on the key to close that. When a key has at least one destination, Skapi only sends it to a URL that matches one of them, and refuses every other request before anything leaves the server.
 
