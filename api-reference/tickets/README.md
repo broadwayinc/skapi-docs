@@ -251,12 +251,13 @@ See [Conditions and Placeholders](/tickets/conditions.md)
 ```ts
 type TicketEvent =
     | { type: 'record_created'; table: string } // Once for each record created in `table`. The table's name, written out; never a reference.
-    | { type: 'user_created' };                 // Once for each new account of the project: at its first login, or when an admin creates it.
+    | { type: 'user_created' }                  // Once for each new account of the project: at its first login, or when an admin creates it.
+    | { type: 'email_received' };               // Once for each e-mail sent to the project's email alias, <alias>@mail.skapi.com.
 ```
 
 `condition.event` makes a ticket run on the event, a moment after it, as a queued run. The ticket has no endpoint: [consumeTicket](#consumeticket) and its POST and GET URLs are refused with `EVENT_ONLY`. One event per ticket, fixed when the ticket is registered: registering it again with `event` added or removed is refused.
 
-- `body` rows and `${body}` read the record as `postRecord()` resolves with it ([RecordData](/api-reference/data-types/README.md#recorddata)), or the new user `{ user_id, email, email_verified, name, locale, access_group, approved, timestamp, anonymous }`. `user` rows and `${user}` read the record's uploader, or the new user. `${params}` is `{ event, event_id, time }`.
+- `body` rows and `${body}` read the record as `postRecord()` resolves with it ([RecordData](/api-reference/data-types/README.md#recorddata)), the new user `{ user_id, email, email_verified, name, locale, access_group, approved, timestamp, anonymous }`, or the e-mail `{ from_address, from_name, to, cc, subject, text, date, message_id, in_reply_to, references, attachments: [{ name, size, type }] }`. `user` rows and `${user}` read the record's uploader, or the new user; an e-mail has none. `${params}` is `{ event, event_id, time }`.
 - A record's `data` is `null` for a private record (`${params[data_private]}` is `true`), for data over 32 KB (`data_offloaded`) and for a record whose data could not be carried and could not be read again (`data_omitted`).
 - Next to `event`, registration refuses `method`, `signature`, `ip`, `user_agent`, `headers`, `params`, `record_access`, `return200` and the ticket's `limit_per_user`. In a `record_created` ticket it also refuses a `pstr` at any depth, a `req` to a ticket URL of the same project, and a `req` whose scheme or host is a reference.
 - An event that does not pass the rows runs nothing and is not logged. Delivery is not exactly once and not in order.
@@ -399,6 +400,8 @@ type TicketAction =
             to?: string; // The recipient: one address, or a reference that gives one, such as "${user[email]}". An address read from the request (${body[...]}, ${params[...]}) lets any caller send the template to any address.
             user_id?: string; // In place of to: a user ID, or a reference that gives one. The e-mail goes to that user's own verified address. When the ID names no user of this project, or the user has no verified address, nothing is sent and the action still succeeds, answering "SUCCESS: No e-mail sent. The user has no verified e-mail address." The answer and the log never hold the address.
             placeholders?: { [name: string]: string | number | boolean }; // Values for the placeholders the template carries, by name: { "order": "${body[order][id]}" } fills ${order}. Templated. "service_name" and "email" (the recipient), and with user_id "name" (the user's name), are filled by default and may be overwritten here. Up to 30.
+            in_reply_to?: string; // A message ID, such as "${body[message_id]}": the In-Reply-To header, so the e-mail answers that one in its conversation. Templated. Optional.
+            references?: string;  // The References header: message IDs separated by spaces. Templated. The in_reply_to ID when not given.
             actions?: TicketAction[]; // The Then chain. Reads the SUCCESS text as ${response}.
         };
         err?: TicketAction[];
@@ -453,7 +456,7 @@ type TicketAction =
 
 ```
 
-Every string value of `exe` is templated right before the action runs (for `req`: `url`, `headers`, `data` and `params`; for `mail`: `to`, `user_id` and `placeholders`; for `resp`: `status`, `body` and `resume`; `method`, `secretName`, the `template` of a `mail`, both keys of a `nlsd`, a Then chain's `actions` and every part of a `cond` are not). Only text inside `${ }` is a reference, and everything outside it is used as written: `"orders"` and `"order[id]"` are plain text. A string that is exactly one `${...}` keeps the value's type; inside longer text the value becomes text. `$${...}` writes a literal `${...}`.
+Every string value of `exe` is templated right before the action runs (for `req`: `url`, `headers`, `data` and `params`; for `mail`: `to`, `user_id`, `placeholders`, `in_reply_to` and `references`; for `resp`: `status`, `body` and `resume`; `method`, `secretName`, the `template` of a `mail`, both keys of a `nlsd`, a Then chain's `actions` and every part of a `cond` are not). Only text inside `${ }` is a reference, and everything outside it is used as written: `"orders"` and `"order[id]"` are plain text. A string that is exactly one `${...}` keeps the value's type; inside longer text the value becomes text. `$${...}` writes a literal `${...}`.
 
 | reference | reads |
 |---|---|

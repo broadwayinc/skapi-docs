@@ -165,7 +165,7 @@ type Ticket = {
   concurrency?: number | null;       // calls in flight at once, 1 to 100; absent or null = unlimited
   when_full?: "queue" | "refuse";    // with concurrency: a place in the line and a 202 receipt (default), or TICKET_BUSY
   condition?: {
-    event?: { type: "record_created"; table: string } | { type: "user_created" }; // run on this event instead of on a request; only body and user rows go with it
+    event?: { type: "record_created"; table: string } | { type: "user_created" } | { type: "email_received" }; // run on this event instead of on a request; only body and user rows go with it
     return200?: boolean;               // answer 200 even when it fails
     method?: "GET" | "POST";           // absent = both
     signature?: {
@@ -436,13 +436,13 @@ A ticket whose condition holds [`event`](/tickets/conditions.md#event) is starte
 }
 ```
 
-- `"type": "record_created"` with a `table` runs the ticket once for each record created in that table, wherever the record came from. `"type": "user_created"` runs it once for each new account, at the account's first login or when an admin creates it.
-- `${body}` is the record, as `postRecord()` resolves with it, or the new user's profile. `body` rows filter on it, and an event that does not pass them runs nothing, costs nothing and is not logged.
+- `"type": "record_created"` with a `table` runs the ticket once for each record created in that table, wherever the record came from. `"type": "user_created"` runs it once for each new account, at the account's first login or when an admin creates it. `"type": "email_received"` runs it once for each e-mail sent to the project's email alias.
+- `${body}` is the record, as `postRecord()` resolves with it, the new user's profile, or the e-mail. `body` rows filter on it, and an event that does not pass them runs nothing, costs nothing and is not logged.
 - The run starts a moment after the event and counts as one of the plan's [queued ticket runs](/introduction/plans.md#queued-ticket-runs). It never slows down the `postRecord()` or the login that caused it.
 - The ticket has no endpoint: a call to it is refused with `EVENT_ONLY`. Nothing on this page about endpoints, `consumeTicket()` and webhooks applies to it, except the [dry run](#dry-run).
 - A ticket that runs when a record is created cannot post a record itself.
 
-Everything else, what a run reads, what registration refuses and what an event cannot promise, is under [Event](/tickets/conditions.md#event). Two worked examples: [When a Record Is Created](/tickets/examples.md#when-a-record-is-created) and [When a User Signs Up](/tickets/examples.md#when-a-user-signs-up).
+Everything else, what a run reads, what registration refuses and what an event cannot promise, is under [Event](/tickets/conditions.md#event). Three worked examples: [When a Record Is Created](/tickets/examples.md#when-a-record-is-created), [When a User Signs Up](/tickets/examples.md#when-a-user-signs-up) and [Answering E-mails Sent to Your Project](/tickets/examples.md#answering-e-mails-sent-to-your-project).
 
 ## Dry Run
 

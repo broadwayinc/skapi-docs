@@ -6,7 +6,7 @@ The condition is one object. Every key is optional, and an empty condition passe
 
 ```ts
 {
-    event?: { type: "record_created", table: string } | { type: "user_created" }, // run on an event instead of on a request; see Event
+    event?: { type: "record_created", table: string } | { type: "user_created" } | { type: "email_received" }, // run on an event instead of on a request; see Event
     return200?: boolean,                 // answer 200 even when the consumption fails (webhook friendly)
     method?: "GET" | "POST",             // absent = both allowed
     signature?:  { secretName, header, algorithm?, encoding?, separator?, parts?, signed?, timestamp?, tolerance?, secret_encoding?, secret_prefix? }, // an HMAC of the request
@@ -550,10 +550,11 @@ The id is a literal, never templated: a `${...}` written there is plain text, no
 |---|---|---|
 | `record_created` | once for each record created in the table, however it was created: by [`postRecord()`](/api-reference/database/README.md#postrecord) in your app, by another ticket's `pstr`, or by an AI agent through the MCP server. Updating or deleting a record runs nothing | `table`: the table's name, written out as the app writes it in `postRecord()`. Never a reference |
 | `user_created` | once for each new account of the project, when it first appears among the project's users: at the account's **first login**, or when an admin creates it. An account that signed up and has not logged in yet has not run it. Anonymous accounts run it too | nothing: `table` is refused |
+| `email_received` | once for each e-mail that comes to your project's email alias, `<alias>@mail.skapi.com`. See [An e-mail to your project](#an-e-mail-to-your-project) | the project's email alias. Nothing in the condition: `table` is refused |
 
 A ticket has one event. To react to two tables, register two tickets.
 
-On the dashboard, pick the event in **Runs on**, in the **Ticket** section: **A request to its endpoint** (every ticket without an event), **A record is created**, which shows a **Table** field, or **A user is created**. The form then hides the parts that read a request, and the **Endpoints** section keeps only the Dry run URL.
+On the dashboard, pick the event in **Runs on**, in the **Ticket** section: **A request to its endpoint** (every ticket without an event), **A record is created**, which shows a **Table** field, **A user is created**, or **An e-mail comes to the project's alias**. The form then hides the parts that read a request, and the **Endpoints** section keeps only the Dry run URL.
 
 ### How an event ticket runs
 
@@ -672,7 +673,36 @@ A `user_created` ticket may do all three: a record cannot create a user, so the 
 - **A Respond answers nobody.** Use one only for its [`resume`](/tickets/actions.md#after-the-answer-resume), to do the rest later.
 - **Who can start it.** Anyone who may post into the table starts the ticket, with data of their choosing. `table` is a name, and a table of that name in **any access group** counts, a public one included: add a `body` row on `table[access_group]` to keep the ticket to one of them. Check what matters in `body` rows, and send an e-mail with `"user_id": "${body[user_id]}"`, never to an address read from `${body[data][...]}`. See [Who chooses the address](/tickets/actions.md#mail-send-an-e-mail).
 
-See [When a Record Is Created](/tickets/examples.md#when-a-record-is-created) and [When a User Signs Up](/tickets/examples.md#when-a-user-signs-up).
+### An e-mail to your project
+
+A ticket with `"event": { "type": "email_received" }` runs once for each e-mail sent to your project's **email alias**, the address your project sends from: `<alias>@mail.skapi.com`. Register the alias in your project's `Settings` page. A project without one receives nothing: registering the ticket works, but no e-mail reaches it.
+
+`${body}` is the e-mail:
+
+```json
+{
+  "from_address": "ada@example.com",
+  "from_name": "Ada",
+  "to": "shop@mail.skapi.com",
+  "cc": "",
+  "subject": "Where is my order?",
+  "text": "Hello, my order 1234 has not arrived.",
+  "date": "2026-12-13T10:00:00.000Z",
+  "message_id": "<a1b2c3@example.com>",
+  "in_reply_to": "",
+  "references": "",
+  "attachments": [{ "name": "invoice.pdf", "size": 52311, "type": "application/pdf" }]
+}
+```
+
+- `text` is the whole text of the e-mail, never cut. An e-mail with only an HTML part gets its text made from the HTML. `to` and `cc` list the addresses, separated by commas. `attachments` gives each file's name, size in bytes and type; the files themselves are not kept.
+- `${params}` is `{ event, event_id, time }`; `event_id` is the e-mail's own ID on Skapi, the same on a repeated delivery. There is no `${user}`: a `user` row never matches an e-mail.
+- **Anyone can write to the alias.** Add a `body` row on `from_address` to keep the ticket to the senders you mean; it compares letters exactly, so `Ada@Example.com` does not end with `@example.com`. `from_address` is the address the e-mail says it is from, and a sender can write any address there: the row keeps out honest strangers, not someone who pretends to be a sender you mean, and a reply to `${body[from_address]}` can reach a person who never wrote. Each e-mail that passes the condition is one [queued run](/introduction/plans.md#queued-ticket-runs).
+- **What is dropped before any ticket.** Spam and viruses; an e-mail whose `From` address is at `mail.skapi.com`, which keeps a ticket from answering its own e-mails; and an e-mail a program wrote by itself, such as an out-of-office reply or a mailing list (an `Auto-Submitted` header other than `no`, or `Precedence` `bulk`, `junk` or `list`). Nothing is answered to the sender.
+- **The e-mail is not stored.** Skapi hands it to the tickets and deletes it. The run's log keeps what the run read, cut when long, as for every ticket.
+- **To answer in the same conversation,** send a custom template whose subject is `Re: ${subject}` to `${body[from_address]}`, with `"placeholders": { "subject": "${body[subject]}" }` and `"in_reply_to": "${body[message_id]}"`. See [Send e-mail](/tickets/actions.md#mail-send-an-e-mail).
+
+See [When a Record Is Created](/tickets/examples.md#when-a-record-is-created), [When a User Signs Up](/tickets/examples.md#when-a-user-signs-up) and [Answering E-mails Sent to Your Project](/tickets/examples.md#answering-e-mails-sent-to-your-project).
 
 ## Row Keys
 

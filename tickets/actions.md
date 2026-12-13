@@ -77,7 +77,7 @@ An action's parameters are templated right before it runs, by the rules in [Temp
 |---|---|
 | `req` | `url`, `headers`, `data`, `params` |
 | `acsg`, `acsr`, `pstr`, `getr` | every key of `exe` but `condition` and `actions` |
-| `mail` | `to`, `user_id`, `placeholders` |
+| `mail` | `to`, `user_id`, `placeholders`, `in_reply_to`, `references` |
 | `push` | `user_id`, `title`, `body` |
 | `conv` | `value`; `to` is written out |
 | `resp` | `status`, `body`, `resume` |
@@ -643,6 +643,8 @@ exe: {
   to?: string;                                       // one e-mail address, templated: "${user[email]}"
   user_id?: string;                                  // or a user ID, templated: the e-mail goes to that user's own verified address
   placeholders?: { [name: string]: string | number | boolean }; // values for the template's own ${name} placeholders, templated
+  in_reply_to?: string;                              // a message ID, templated: the e-mail answers that e-mail, in its conversation
+  references?: string;                               // message IDs separated by spaces, templated; in_reply_to's ID when not given
   actions?: TicketAction[];                          // the Then chain, reading the SUCCESS text as ${response}
 }
 ```
@@ -653,6 +655,7 @@ Sends one e-mail from the project's email alias: the custom template `template` 
 - **`template`** is the template ID, written out, never a reference, and the template must be on the Custom tab when the ticket is registered; otherwise registration is refused with `"actions[0].exe.template": no custom e-mail template with this ID. Send the template to the Custom address on the Automated Emails page first; its ID is in the reply and on the Custom tab.` A template deleted after registration fails the action with `ACTION_FAILED` when it runs.
 - **`to`** is templated and must be one e-mail address once filled in; anything else fails the action with `ACTION_FAILED`.
 - **`user_id`** is templated and names a user of this project in place of an address; see [Sending to a user](#sending-to-a-user).
+- **`in_reply_to`** and **`references`**, both optional and templated, make the e-mail a reply in a conversation: they set its `In-Reply-To` and `References` headers, which mail programs use to show it under the e-mail it answers. `in_reply_to` is one message ID, such as `<a1b2c3@example.com>` (the brackets may be left out), and `references` is message IDs separated by spaces; without `references`, it is the `in_reply_to` ID. An empty value sets nothing. Once filled in, `in_reply_to` gives its first message ID and `references` every one, in `<id>` form, and what is not a message ID is left out: a value with none sets no header, and the e-mail is still sent. A value written out without a reference is checked when the ticket is registered. In a ticket that runs on an [e-mail to your project](/tickets/conditions.md#an-e-mail-to-your-project), use `"in_reply_to": "${body[message_id]}"` and `"references": "${body[references]} ${body[message_id]}"`, with a template whose subject is `Re: ${subject}` and `"placeholders": { "subject": "${body[subject]}" }`. See [Answering E-mails Sent to Your Project](/tickets/examples.md#answering-e-mails-sent-to-your-project).
 - **`placeholders`** fills the template's own placeholders: a key is a placeholder's name as written in the template without `${ }`, and its value is templated. `${service_name}` and `${email}`, the recipient, are filled in by default, and with `user_id` so is `${name}`, the user's name. A key of the same name overrides them. The key `link` is the exception to the naming: its value replaces the link placeholder `https://link.skapi.com` wherever the template has it (as a link's URL or as text), and a `${link}` in the template stays as written. Up to 30, names of letters, digits and `_`, values text, numbers or booleans. A value is inserted as text, never as markup.
 - Counts as **one e-mail send** of the project's month, like a newsletter to one subscriber: the plan's monthly sends, the Trial owner cap and the complaint shutoff apply, and a refusal fails the action with `QUOTA_EXCEEDED` (`detail: { "field": "emlsd" }`), its `err` chain running. See [Sending limits](/email/newsletters.md#sending-limits).
 - Once the e-mail is queued the action is done: should counting the send fail afterwards, the action still answers SUCCESS, its log row carries a `warning`, and Skapi is told. A retry never sends an e-mail twice.
@@ -687,7 +690,7 @@ Use one of these instead:
 
 *A Send e-mail card names a template of the Custom tab by its ID and the recipient with a reference; a Send newsletter card picks a group and names one of its stored newsletters by ID.*
 
-On the dashboard the **Send e-mail** card has **Template ID**, copied from the Template ID column of the Custom tab, **Send to**, which picks **An address** or **A user** and shows **To** or **User ID**, and **Placeholders** as name and value rows.
+On the dashboard the **Send e-mail** card has **Template ID**, copied from the Template ID column of the Custom tab, **Send to**, which picks **An address** or **A user** and shows **To** or **User ID**, **In reply to** and **References**, and **Placeholders** as name and value rows.
 
 ### Sending to a user
 

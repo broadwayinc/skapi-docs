@@ -1,6 +1,6 @@
 # Examples
 
-Twelve tickets in eleven examples, each explained line by line. Paste any of them into the **Edit as JSON** view of the dashboard's Tickets page, click **Apply**, and register.
+Thirteen tickets in twelve examples, each explained line by line. Paste any of them into the **Edit as JSON** view of the dashboard's Tickets page, click **Apply**, and register.
 
 ## A Payment Webhook
 
@@ -1269,3 +1269,135 @@ A ticket that runs on `user_created` may post records, unlike one that runs on `
 - **`${user}` is the new user too.** `${user[email]}` and `${body[email]}` read the same address, and a `user` row in the condition reads the same account.
 - **Only creation.** Nothing runs when a user verifies an address later, changes a profile or is deleted.
 - **Each run is one queued ticket run** of the month, and the Log tab lists the runs with the user's id. The run's log row holds what the run read, the e-mail address included.
+
+## Answering E-mails Sent to Your Project
+
+Customers write to your support address. Every e-mail goes to an AI model, which drafts an answer; the ticket sends it back in the same conversation, so it shows in the customer's mailbox under their own e-mail. A question the model should not answer alone is left for you.
+
+```json
+{
+  "ticket_id": "support-reply",
+  "description": "Answer each e-mail sent to the support address",
+  "condition": {
+    "event": {
+      "type": "email_received"
+    }
+  },
+  "actions": [
+    {
+      "act": "req",
+      "exe": {
+        "url": "https://ai.example.com/v1/answer",
+        "method": "POST",
+        "secretName": "ai_api_key",
+        "headers": {
+          "Authorization": "Bearer ${CLIENT_SECRET}",
+          "content-type": "application/json"
+        },
+        "data": {
+          "prompt": "You answer customer e-mails for a shop. Answer as JSON: {\"reply\": the answer to send, \"needs_human\": true when a person should answer}. From: ${body[from_name]}. Subject: ${body[subject]}. E-mail: ${body[text]}"
+        },
+        "actions": [
+          {
+            "act": "conv",
+            "exe": {
+              "value": "${response[body][text]}",
+              "to": "value_from_json",
+              "actions": [
+                {
+                  "act": "cond",
+                  "exe": {
+                    "response": [
+                      {
+                        "key": "needs_human",
+                        "operator": "=",
+                        "value": false
+                      }
+                    ]
+                  }
+                },
+                {
+                  "act": "mail",
+                  "exe": {
+                    "template": "9a3d5e7f1b2c4d6e8f0a1b2c3d4e5f6a",
+                    "to": "${body[from_address]}",
+                    "in_reply_to": "${body[message_id]}",
+                    "references": "${body[references]} ${body[message_id]}",
+                    "placeholders": {
+                      "subject": "${body[subject]}",
+                      "reply": "${response[reply]}"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
+In this run `${body}` is the e-mail:
+
+```json
+{
+  "from_address": "ada@example.com",
+  "from_name": "Ada",
+  "to": "support@mail.skapi.com",
+  "cc": "",
+  "subject": "Where is my order?",
+  "text": "Hello, my order 1234 has not arrived yet. Can you check?",
+  "date": "2026-12-13T10:00:00.000Z",
+  "message_id": "<a1b2c3@example.com>",
+  "in_reply_to": "",
+  "references": "",
+  "attachments": []
+}
+```
+
+### Before you register
+
+- **An email alias.** Register one in your project's `Settings` page, here `support`. E-mails sent to `support@mail.skapi.com` start the ticket. The replies go out from the same address.
+- **A [custom e-mail template](/email/email-templates.md#custom-e-mails)** with the subject `Re: ${subject}` and a body that holds `${reply}`. Its ID goes in `template`.
+- **A [Secret Key](/api-bridge/client-secret-request.md#registering-secret-keys)** named `ai_api_key`, the AI provider's key, with the Destinations `https://ai.example.com`.
+
+### The condition
+
+`"event": { "type": "email_received" }`. On the dashboard: **Runs on**, **An e-mail comes to the project's alias**. The ticket runs once for each e-mail that reaches the alias. Spam, e-mails from `mail.skapi.com` addresses, and replies a program wrote by itself, such as an out-of-office reply, are dropped before any ticket, so the ticket's own answer cannot start it again. See [An e-mail to your project](/tickets/conditions.md#an-e-mail-to-your-project).
+
+### The actions
+
+The `req` sends the e-mail's text to the model. `${body[text]}` is the whole text, however long; an HTML-only e-mail arrives as plain text.
+
+The `conv` parses the JSON the model answers ([Reading the JSON an AI model answers](/tickets/actions.md#reading-the-json-an-ai-model-answers)). The Check answer goes on only when `needs_human` is `false`; otherwise the chain stops, nothing is sent, and the Log tab shows the run as failed with `CONDITION_FAILED`, which is your list of e-mails to answer yourself.
+
+The `mail` goes to the sender. `"in_reply_to": "${body[message_id]}"` and `"references"` put the answer in the customer's conversation, and the template's subject `Re: ${subject}` reads `Re: Where is my order?`. See [`mail`](/tickets/actions.md#mail-send-an-e-mail).
+
+### Answering the e-mails of an existing mailbox
+
+Your customers may already write to an address of your own, such as `help@example.com`. Set that mailbox to forward every e-mail to `support@mail.skapi.com`, in its forwarding settings. Most mail services first send a confirmation code to the new forwarding address: that e-mail starts the ticket like any other, so open the ticket's **Log** tab, find the run, and read the code in its `text`. Enter it in your mail service to confirm the forward. The ticket answers that e-mail as well; the answer goes to the mail service's sending address, which does nothing with it.
+
+A forwarded e-mail keeps its sender: `${body[from_address]}` is still the customer, and the reply goes to them.
+
+Only after the forward is confirmed, keep the ticket to the senders you mean. For example, when only your clients at `example.com` write to that mailbox, add a `body` row on the sender:
+
+```json
+"body": [
+  {
+    "key": "from_address",
+    "operator": "<=",
+    "value": "@example.com"
+  }
+]
+```
+
+`<=` on text is "ends with", and it compares letters exactly: `Ada@Example.com` does not end with `@example.com`. An e-mail from any other address then runs nothing, costs nothing and is not logged; that is also why the row comes after the confirmation code, which comes from your mail service's own address.
+
+### Things to know
+
+- **Anyone can write to the alias.** Each e-mail that passes the condition is one queued ticket run of the month, plus what its actions use: the e-mail send and the AI provider's own charges. A `body` row on `from_address` keeps out the senders you do not mean. It reads the address the e-mail says it is from, which a sender can write as they like: it does not stop someone who pretends to be one of your senders, and the reply then goes to the address they wrote, a person who never wrote to you.
+- **The e-mail is not kept.** Skapi hands it to the ticket and deletes it. The run's log row holds what the run read, the e-mail's text included (cut when long), for as long as your plan keeps logs.
+- **Attachments** arrive as their names, sizes and types only.
+- **It may run twice.** In rare cases an e-mail is delivered again; a second delivery of the same e-mail is recognised and runs nothing, but this is not a promise.
