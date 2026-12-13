@@ -52,7 +52,7 @@ A request that needs more than the plan allows is refused, and everything else k
 - Downloads and hosted pages past the monthly bandwidth allowance are refused until the next month; see [Bandwidth](#bandwidth).
 - API requests past the monthly API request limit are refused until the next month with `EXCEED_LIMIT: This project has used its 500,000 API requests for this month. Requests are refused until the month ends. Consider upgrading your plan.` (the number is the plan's own limit); see [API requests](#api-requests).
 - A Respond that would queue a ticket run past the month's figure fails with `QUOTA_EXCEEDED`; see [Queued ticket runs](#queued-ticket-runs).
-- Email storage is not refused: when it is full, the oldest newsletters are deleted to make room; see [Email storage](#email-storage).
+- Full email storage deletes the oldest newsletters to make room. Templates are never deleted, so while templates alone fill it, new templates and newsletters are refused; see [Email storage](#email-storage).
 
 ## Reaching a plan limit
 
@@ -65,7 +65,7 @@ A project can end up past a storage limit, for example after it moves to a small
 The project owner gets an e-mail when a limit reaches 80% of the plan (a usage warning) and again when it reaches 100% (limit reached).
 Each e-mail names the limit and shows the usage against it. What happens at the limit is in a highlighted panel, amber for the warning and red once the limit is reached, and the main button opens the project's upgrade page, with a link to its dashboard below.
 This covers user accounts, database storage, file storage, email storage, monthly e-mail sends, newsletter subscribers, monthly bandwidth, monthly API requests and monthly queued ticket runs, on Trial and Standard, one e-mail per limit.
-For email storage the e-mail says your oldest emails get deleted, because full email storage deletes the oldest newsletters instead of refusing anything.
+For email storage the e-mail says your oldest emails get deleted, because full email storage deletes the oldest newsletters; while templates alone fill it, new templates and newsletters are refused.
 A monthly limit starts over with the month.
 
 To make room, either reduce usage or upgrade:
@@ -76,7 +76,7 @@ To make room, either reduce usage or upgrade:
 The project's pages at [skapi.com](https://www.skapi.com) show a red banner when a limit is reached and an amber one when a limit is at 80% or more.
 Each banner lists the limits with their figures, says what is refused, and links to where that data can be managed.
 The red banner covers database storage, file storage, user accounts, newsletter subscribers and monthly e-mail sends; the month's bandwidth, API requests and queued ticket runs get red banners of their own once used up.
-Email storage has no banner, since nothing is refused when it is full.
+Email storage has no banner, since full email storage deletes the oldest newsletters instead.
 
 On Premium nothing is refused: usage past the plan is billed as overage, below.
 
@@ -147,9 +147,13 @@ Premium is never refused: bandwidth past its allowance is billed at $0.12 per GB
 
 ## Email storage
 
-Newsletters you send are stored, and they count against the plan's email storage limit.
+Email storage counts the e-mails your project keeps: its newsletters, sent or saved without sending, and its e-mail templates, mailed in or uploaded on the `Automated Emails` page.
+Each one stored from December 13, 2026 counts in full: the e-mail as it arrived, its HTML, and its attachments and inline images.
+Deleting a newsletter or a template, or a new template pushing out an old one, frees its space.
+Mail that only passes through, such as an e-mail that starts a ticket, is not kept and does not count.
 
 On the Trial and Standard plans, exceeding email storage deletes the oldest newsletters to reclaim space.
+Templates are never deleted to make room. If deleting every newsletter would still leave the project over the limit, for example when your templates alone fill the storage, no newsletter is deleted, and new templates and newsletters are refused until you delete some or upgrade.
 Trial includes 50 MB and Standard 1 GB.
 On the Premium plan nothing is ever deleted and the excess is billed.
 
