@@ -85,7 +85,7 @@ Errors raised before the request is sent, such as a missing `ticket_id` or `auth
 
 Webhook senders retry when an endpoint answers anything but 2xx. Most of the time a failed consumption is a request you chose not to handle, such as an event type the condition filters out, and a retry would fail the same way, so the retries only fill the log. `return200: true` answers `200` in those cases. The body is unchanged, so a caller that reads it still sees the error, the Log tab still shows the failure, and `consumeTicket()` still rejects, because it discriminates on `stage` and not on the status.
 
-`return200` covers every failure raised once the ticket has been read, `TICKET_EXPIRED`, `TICKET_EXHAUSTED`, `USER_LIMIT_REACHED`, `ISSUER_CANNOT_CONSUME` and `TICKET_BUSY` included (the last is `429` otherwise). `INVALID_SERVICE`, `SERVICE_DISABLED`, `TICKET_NOT_FOUND` and the `AUTH_REQUIRED` for a token from another project are raised before the ticket is read, so they are always `400`.
+`return200` covers every failure raised once the ticket has been read, `TICKET_EXPIRED`, `TICKET_EXHAUSTED`, `USER_LIMIT_REACHED`, `ISSUER_CANNOT_CONSUME` and `TICKET_BUSY` included (the last is `429` otherwise). `INVALID_SERVICE`, `SERVICE_DISABLED`, `TICKET_NOT_FOUND` and the `AUTH_REQUIRED` for a token from another project are raised before the ticket is read, so they are always `400`. `TICKET_DISABLED` and `EVENT_ONLY` are answered `400` as well, whatever `return200` says, so a webhook sender keeps retrying while the ticket is switched off.
 
 `INTERNAL_ERROR` is the exception: it is always answered with `500`, so the sender does retry, and by then the fault may be gone.
 
@@ -95,7 +95,7 @@ Every successful consumption is logged, and so is every dry run once the ticket 
 
 - every action-stage failure,
 - every condition failure of a `consumeTicket()` call with `auth: true`,
-- on an anonymous endpoint, a condition failure only when the request passed `method`, `signature`, `ip`, `user_agent` and `headers` and failed on a later part: `body`, `params`, `user` or `record_access` (except the `X-Skapi-Ticket` loop-guard refusal, which is never logged on a real consumption). Such a request came from a caller that already looks like the intended sender.
+- on an anonymous endpoint, a condition failure only when the request passed `method`, `signature`, `ip`, `user_agent` and `headers` and failed on a later part: `body`, `params`, `user` or `record_access`. Such a request came from a caller that already looks like the intended sender.
 
 Ticket-stage failures of a real consumption (`TICKET_NOT_FOUND`, `TICKET_EXPIRED`, `TICKET_EXHAUSTED` and the rest) and failures of `method`, `signature`, `ip`, `user_agent` and `headers` on an anonymous endpoint are not logged, so a scanner hitting your endpoints does not fill the log. The one ticket-stage refusal that is logged is `TICKET_BUSY`: a call refused by a ticket's [Concurrency](/tickets/introduction.md#one-at-a-time-concurrency) setting leaves a failed row, so the limit can be seen at work.
 

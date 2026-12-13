@@ -53,7 +53,7 @@ type TicketReceipt = {
 }
 ```
 
-Sends the request to `https://<first 4 characters of the project id>.skapi.dev/`: `POST /tpa/` with `auth`, `POST /tp/` anonymous, and `GET /tg/` with `data` as the query string. A POST carries `data` as the JSON body with `Content-Type: application/json`, a GET carries it as the query string and no body; with `auth: true` the user's Skapi id token goes in the `Authorization` header, without it no `Authorization` header is sent; beside `Accept` and the SDK's own `Content-Meta` header, every other header is the browser's. The `/tpa/` route is never called by hand.
+Sends the request to `https://<first 4 characters of the Service ID>.skapi.dev/` (the SDK reads the Service ID out of the Project ID given to `new Skapi()`; the two are different values, see [Endpoints](/tickets/introduction.md#endpoints)): `POST /tpa/` with `auth`, `POST /tp/` anonymous, and `GET /tg/` with `data` as the query string. A POST carries `data` as the JSON body with `Content-Type: application/json`, a GET carries it as the query string and no body; with `auth: true` the user's Skapi id token goes in the `Authorization` header, without it no `Authorization` header is sent; beside `Accept` and the SDK's own `Content-Meta` header, every other header is the browser's. The `/tpa/` route is never called by hand.
 
 **Behavior:**
 - The body is inspected whatever the HTTP status. A body with `stage` is an error, including a `200` from a ticket with `return200`, and the promise rejects with `new SkapiError(body.message, { code: body.code, cause: body })`, so `err.code`, `err.cause.stage`, `err.cause.action` and `err.cause.detail` are available. `err.cause` is a [TicketError](#ticketerror).

@@ -119,6 +119,7 @@ Not counted:
 
 - Hosted pages and file downloads served from the CDN. They count toward [bandwidth](#bandwidth).
 - What you do in the Skapi dashboard at [skapi.com](https://www.skapi.com).
+- Calls to a [ticket](/tickets/introduction.md)'s endpoints: a webhook's POST, a GET link, `consumeTicket()` and the dry run.
 - Work Skapi runs in the background for the project, such as a ticket's queued runs, which have [their own monthly figure](#queued-ticket-runs).
 - Requests this limit refused.
 

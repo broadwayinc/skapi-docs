@@ -29,6 +29,8 @@ You can also set multiple domains by separating them with a comma, for example, 
 
 When the CORS setting is configured, requests from other domains will be blocked.
 
+The setting does not apply to [ticket](/tickets/introduction.md#endpoints) endpoints (`/tp/`, `/tg/`, `/tpa/`): they answer every origin.
+
 In production, it is recommended to set the CORS setting to the specific domain to prevent unauthorized access to your project.
 
 

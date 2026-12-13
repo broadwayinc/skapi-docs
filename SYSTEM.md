@@ -67,7 +67,7 @@ A Ticket is a small job that runs on Skapi's servers when its endpoint is called
 
 Build these with a Ticket, not with frontend code:
 
-- **Custom e-mail to a user** (a receipt, an invitation, a notice): a ticket with a Send e-mail action and a custom template. Send it to `${user[email]}`, or name the user with `user_id` and the e-mail goes to that user's own verified address. Never let the page choose the address.
+- **Custom e-mail to a user** (a receipt, an invitation, a notice): a ticket with a Send e-mail action and a custom template. Send it to `${user[email]}`, or name the user with `user_id` and the e-mail goes to that user's own verified address. Never let the page choose the address. For a visitor with no account, see [E-mail to a Visitor Without an Account](/tickets/examples.md#e-mail-to-a-visitor-without-an-account).
 - **Scheduled or repeating work** (a daily report, a reminder, a sync): a ticket that answers first, waits, does the work, and calls its own link for the next round. See [Repeating Every 30 Minutes](/tickets/examples.md#repeating-every-30-minutes).
 - **Payments**: the price and the product are written in the ticket, never sent from the browser. The page calls the ticket, the ticket asks the payment provider for a checkout page with the provider's key, and answers its URL. See [Starting a Payment](/tickets/examples.md#starting-a-payment). The provider's "paid" notice goes to a second ticket. See [A Payment Webhook](/tickets/examples.md#a-payment-webhook).
 - **Webhooks** from another service: a ticket with a `signature` condition is the endpoint that service calls.

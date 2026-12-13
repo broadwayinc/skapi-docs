@@ -70,6 +70,8 @@ While a ticket is off:
 
 Switch it on again at any time, and the next call is answered as before. In the list, the dot of the **Status** cell shows the state. An AI agent uses the `enable` and `disable` actions of the MCP server's ticket tool.
 
+Switching a ticket off does not free the slot of a round that is waiting on a ticket with a [Concurrency](#one-at-a-time-concurrency) setting: the slot stays taken until that round comes due and is skipped. Switched on again before then, the ticket is still full: a call to it waits in line or is refused with `TICKET_BUSY`, as its When full setting says (a self-calling ticket always refuses it), and the waiting round runs when it comes due.
+
 ### Cancelling queued runs
 
 A queued run is the rest of a chain a Respond left for later, or a call waiting in line for a [concurrency](#one-at-a-time-concurrency) slot. You can cancel queued runs that have not started yet, without switching the ticket off:
@@ -127,12 +129,16 @@ A ticket that posts something once a day, started by one click:
   "actions": [
     { "act": "resp", "exe": { "status": 200, "body": { "ok": true }, "resume": "1d" } },
     { "act": "pstr", "exe": { "table": { "name": "daily", "access_group": "public" }, "data": { "at": "${ticket[timestamp]}" } } },
-    { "act": "req", "exe": { "method": "GET", "url": "https://eu73.skapi.dev/tg/eu73kXm2PqA9vLb4/daily-post" } }
+    { "act": "req", "exe": { "method": "GET", "url": "https://eu73.skapi.dev/tg/eu73kXm2PqA9vLb4Hs2d/daily-post" } }
   ]
 }
 ```
 
-Open the GET endpoint once in a browser: the Respond answers `{ "ok": true }` and the rest waits a day, holding the ticket's one slot. A day later the record is posted and the `req` calls the ticket's own URL; that call finds the slot still taken by the round that is making it, waits in the line, and starts the moment the round is over, holding the slot for the next day. Open the link again meanwhile and you get `TICKET_BUSY`. To stop the bot, switch the ticket off: the round that was waiting is skipped and logged with `skipped: disabled` (see [Disabling a ticket](#disabling-a-ticket)). Between the Respond and the self-call the chain can do anything an action can: fetch or generate what it posts with a `req` to an API and your [Secret Key](/tickets/actions.md#sending-a-secret-key), post a record, send an e-mail. See [Repeating Every 30 Minutes](/tickets/examples.md#repeating-every-30-minutes).
+Open the GET endpoint once in a browser: the Respond answers `{ "ok": true }` and the rest waits a day, holding the ticket's one slot. A day later the record is posted and the `req` calls the ticket's own URL; that call finds the slot still taken by the round that is making it, waits in the line, and starts the moment the round is over, holding the slot for the next day. Open the link again meanwhile and you get `TICKET_BUSY`. To stop the bot, switch the ticket off: the round that was waiting is skipped and logged with `skipped: disabled` (see [Disabling a ticket](#disabling-a-ticket)). Between the Respond and the self-call the chain can do anything an action can: fetch or generate what it posts with a `req` to an API and your [Secret Key](/tickets/actions.md#sending-a-secret-key), post a record, send an e-mail. The self-call need not be the last action: placed right after the Respond it waits in the line the same way, and the next round is then queued even when a later action of this round fails.
+
+`"1d"` is 24 hours, not a calendar day, and a ticket has no time zone: a daily round moves by an hour on the clock when the clocks change. `${ticket[timestamp]}` is the time the call that started the round arrived, so `at` in this record is a day older than the post; the record's own `uploaded` is when it was posted.
+
+Anyone who has the link can call it. [Repeating Every 30 Minutes](/tickets/examples.md#repeating-every-30-minutes) is the full recipe, with a secret value in the condition that keeps everyone else out.
 
 In the list, the **Status** cell of a ticket with the setting reads `busy` while every slot is taken, with the number of calls waiting in its line when there are any, and the ticket's **Log** tab shows the setting with the live figures above the rows. The running figure is kept for every ticket, limit or not: calls running now, or answered with a Respond and waiting to go on. The waiting figure exists only with a limit, since only then does anyone wait. The ticket's [`getTickets()`](/api-reference/tickets/README.md#gettickets) row carries `concurrency`, `when_full`, `running` (in flight now), `waiting` (in the line) and `self_calling`.
 
@@ -280,7 +286,9 @@ Each action card in the builder also has **Show other fields (JSON)**. It holds 
 
 ## Endpoints
 
-Every ticket answers on a regional host, `https://<reg>.skapi.dev`, where `<reg>` is the first 4 characters of your project id. The dashboard shows the POST, GET and Dry run URLs in the **Endpoints** section of the ticket.
+Every ticket answers on a regional host, `https://<reg>.skapi.dev`, where `<reg>` is the first 4 characters of your project's **Service ID**. `<service_id>` in the routes below is that Service ID, shown on the **Information** card of the project's `Settings` page, under the Owner ID. It is not the Project ID you pass to `new Skapi()`. The Project ID is a different, longer value, and a URL built with it fails: with it in the path, the answer is `INVALID_SERVICE` (`Invalid project ID.`).
+
+You never need to build a URL by hand. The dashboard shows the POST, GET and Dry run URLs in the **Endpoints** section of the ticket, ready to copy. The MCP server gives the same links: as `endpoints` when it registers, updates or lists a ticket, and as `ticket_links` in its project list, before any ticket is registered.
 
 | route | auth | notes |
 |---|---|---|
@@ -366,7 +374,7 @@ A browser sends whatever the page tells it to, so the request data of a `consume
 A webhook sender only needs the URL. Paste the POST endpoint into the sender's settings, or call it with plain HTTP:
 
 ```sh
-curl -X POST https://eu73.skapi.dev/tp/eu73kXm2PqA9vLb4/order-paid \
+curl -X POST https://eu73.skapi.dev/tp/eu73kXm2PqA9vLb4Hs2d/order-paid \
   -H 'content-type: application/json' \
   -d '{ "type": "payment.completed", "payment": { "id": "pay_a1B2c3" } }'
 ```
@@ -443,10 +451,10 @@ For a ticket that runs on an [event](#running-on-an-event), POST a sample record
 
 ```sh
 # a GET ticket: the query string is the data
-curl 'https://eu73.skapi.dev/publ/check/eu73kXm2PqA9vLb4/f2b6c9e1-3a4d-4c8b-9e0f-1a2b3c4d5e6f/launch-coupon?code=LAUNCH24'
+curl 'https://eu73.skapi.dev/publ/check/eu73kXm2PqA9vLb4Hs2d/f2b6c9e1-3a4d-4c8b-9e0f-1a2b3c4d5e6f/launch-coupon?code=LAUNCH24'
 
 # a POST ticket: the body is the data
-curl -X POST https://eu73.skapi.dev/publ/check/eu73kXm2PqA9vLb4/f2b6c9e1-3a4d-4c8b-9e0f-1a2b3c4d5e6f/order-paid \
+curl -X POST https://eu73.skapi.dev/publ/check/eu73kXm2PqA9vLb4Hs2d/f2b6c9e1-3a4d-4c8b-9e0f-1a2b3c4d5e6f/order-paid \
   -H 'content-type: application/json' \
   -d '{ "type": "payment.completed", "payment": { "id": "pay_a1B2c3" } }'
 ```
@@ -460,7 +468,7 @@ The dry run evaluates the whole condition, a signature included. To try a signed
 body='{ "type": "payment.completed", "payment": { "id": "pay_a1B2c3" } }'
 ts=$(date +%s)
 sig=$(printf '%s.%s' "$ts" "$body" | openssl dgst -sha256 -hmac "$SIGNING_SECRET" | sed 's/^.* //')
-curl -X POST https://eu73.skapi.dev/publ/check/eu73kXm2PqA9vLb4/f2b6c9e1-3a4d-4c8b-9e0f-1a2b3c4d5e6f/order-paid \
+curl -X POST https://eu73.skapi.dev/publ/check/eu73kXm2PqA9vLb4Hs2d/f2b6c9e1-3a4d-4c8b-9e0f-1a2b3c4d5e6f/order-paid \
   -H 'content-type: application/json' \
   -H "x-signature: t=$ts,v1=$sig" \
   --data-raw "$body"

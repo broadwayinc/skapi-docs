@@ -1,6 +1,6 @@
 # Examples
 
-Ten tickets, each explained line by line. Paste any of them into the **Edit as JSON** view of the dashboard's Tickets page, click **Apply**, and register.
+Twelve tickets in eleven examples, each explained line by line. Paste any of them into the **Edit as JSON** view of the dashboard's Tickets page, click **Apply**, and register.
 
 ## A Payment Webhook
 
@@ -207,7 +207,7 @@ A sender may deliver one event twice, and you may send one again by hand from th
 - **The earlier run failed at `actions[0]`.** No record was posted, so the whole chain runs when the event is sent again.
 - **The earlier run failed at `actions[2]`**, the fulfilment API being down, say. The order record is there, so a repeat stops at `actions[1]` and the fulfilment API is not called. The alert of the `err` chain is how you learn of it, and the order is yours to send on by hand.
 
-This ticket puts the post before the action that must happen once. A ticket whose every action is safe to repeat does better with the post last, and one that must stop a repeat before any work reads first; see [A record posted once](/tickets/actions.md#a-record-posted-once). All of this is about an event that comes again after the earlier run has posted. Two copies that run in the same instant can both get past the post; that section says how to keep them apart.
+This ticket puts the post before the action that must happen once. A ticket whose every action is safe to repeat does better with the post last, and one that must stop a repeat before any work reads first; see [A record posted once](/tickets/actions.md#a-record-posted-once). All of this is about an event that comes again after the earlier run has posted. Two copies that run in the same instant can both get past the post.
 
 ### What you see afterwards
 
@@ -258,7 +258,7 @@ A link you hand out at launch. The first hundred visits with the right code each
 `"method": "GET"` and `"params"`. The data is the query string, and `params` rows read it. `code` is a top-level key of that query, so the link is:
 
 ```
-https://eu73.skapi.dev/tg/eu73kXm2PqA9vLb4/launch-coupon?code=LAUNCH24
+https://eu73.skapi.dev/tg/eu73kXm2PqA9vLb4Hs2d/launch-coupon?code=LAUNCH24
 ```
 
 or, from a page:
@@ -436,7 +436,7 @@ If the provider refuses the call, the action fails with `REQUEST_FAILED`, `consu
 
 ### What happens after the payment
 
-The provider reports the completed payment to a second ticket, [A Payment Webhook](#a-payment-webhook), which verifies the provider's signature and reads the same `metadata[user_id]` to know who paid. Never unlock anything on the `success_url` page: a visitor can open that page without paying.
+The provider reports the completed payment to a second ticket, [A Payment Webhook](#a-payment-webhook), which verifies the provider's signature and reads the same `metadata[user_id]` to know who paid. Never unlock anything on the `success_url` page: a visitor can open that page without paying. To show the new group there, call `getProfile({ refreshToken: true })` every few seconds until `access_group` shows it: the page's sign-in token still carries the old group until it is refreshed.
 
 ## Calling an API With Your Secret Key
 
@@ -588,6 +588,239 @@ The first action of the `req`'s Then chain is a Check answer whose rows read the
 
 The log row's `outcome.placeholders` holds `GROUP`, and `outcome.actions` lists the `req` at `actions[0]`, with the order as its result, the Check answer at `actions[0].actions[0]`, and the access group change at `actions[0].actions[1]`. The buyer is in the access group of their current plan, however many times the service sends the event.
 
+## E-mail to a Visitor Without an Account
+
+A visitor types an e-mail address into a page and gets an e-mail with a discount code. Nobody signs up. An open ticket that mailed whatever address the request names would let anyone send your e-mail to strangers (see [Who chooses the address](/tickets/actions.md#mail-send-an-e-mail)), so the job takes two tickets. The first sends a confirmation link to the address. The second, called from that link, sends the real e-mail to the address the first one stored. Both start with a bot check.
+
+The first ticket:
+
+```json
+{
+  "ticket_id": "mail-ask",
+  "description": "Sends a confirmation link to the address a visitor typed",
+  "condition": {
+    "method": "POST",
+    "body": [
+      { "key": "email", "operator": "!=" },
+      { "key": "bot_token", "operator": "!=" }
+    ]
+  },
+  "actions": [
+    {
+      "act": "req",
+      "exe": {
+        "method": "POST",
+        "url": "https://captcha.example.com/verify",
+        "secretName": "bot_check_secret",
+        "headers": { "Content-Type": "application/json" },
+        "data": { "secret": "${CLIENT_SECRET}", "response": "${body[bot_token]}" },
+        "actions": [
+          {
+            "act": "cond",
+            "exe": {
+              "response": [{ "key": "body[success]", "operator": "=", "value": true }]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "act": "pstr",
+      "exe": {
+        "table": { "name": "mail_pending", "access_group": "admin" },
+        "data": { "email": "${body[email]}" },
+        "actions": [
+          {
+            "act": "mail",
+            "exe": {
+              "template": "7b2e4c9a1d8f3e6a5c0b9d2e1f4a3c8b",
+              "to": "${body[email]}",
+              "placeholders": { "link": "https://www.example.com/confirm.html?c=${response[record_id]}" }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
+The second ticket:
+
+```json
+{
+  "ticket_id": "mail-confirm",
+  "description": "Sends the discount code to the address a confirmation link belongs to",
+  "condition": {
+    "method": "POST",
+    "body": [
+      { "key": "c", "operator": "!=" },
+      { "key": "bot_token", "operator": "!=" }
+    ]
+  },
+  "actions": [
+    {
+      "act": "req",
+      "exe": {
+        "method": "POST",
+        "url": "https://captcha.example.com/verify",
+        "secretName": "bot_check_secret",
+        "headers": { "Content-Type": "application/json" },
+        "data": { "secret": "${CLIENT_SECRET}", "response": "${body[bot_token]}" },
+        "actions": [
+          {
+            "act": "cond",
+            "exe": {
+              "response": [{ "key": "body[success]", "operator": "=", "value": true }]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "act": "getr",
+      "exe": {
+        "record_id": "${body[c]}",
+        "actions": [
+          {
+            "act": "cond",
+            "exe": {
+              "response": [
+                { "key": "list[0][table][name]", "operator": "=", "value": "mail_pending" },
+                { "key": "list[0][table][access_group]", "operator": "=", "value": "admin" },
+                { "key": "list[0][record_id]", "operator": "!=", "placeholder": "PENDING" },
+                { "key": "list[0][data][email]", "operator": "!=", "placeholder": "EMAIL" }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "act": "getr",
+      "exe": {
+        "table": { "name": "mail_sent", "access_group": "admin" },
+        "index": { "name": "email", "value": "${placeholder[EMAIL]}" },
+        "limit": 1,
+        "actions": [
+          {
+            "act": "cond",
+            "exe": {
+              "response": [{ "key": "list[0][record_id]", "operator": "=" }]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "act": "pstr",
+      "exe": {
+        "table": { "name": "mail_sent", "access_group": "admin" },
+        "unique_id": "sent-${placeholder[PENDING]}",
+        "index": { "name": "email", "value": "${placeholder[EMAIL]}" },
+        "data": { "email": "${placeholder[EMAIL]}" }
+      }
+    },
+    {
+      "act": "mail",
+      "exe": {
+        "template": "c3a9e1f7b5d24068a1c3e5f7092b4d6e",
+        "to": "${placeholder[EMAIL]}"
+      },
+      "retry": true
+    }
+  ]
+}
+```
+
+### Before you register
+
+- Two [custom e-mail templates](/email/email-templates.md#custom-e-mails), and the project's email alias. The confirmation template holds a `${link}` placeholder and nothing of value. The other one is the real e-mail, with the discount code in it. Their template IDs go in the two `mail` actions.
+- An account with your bot-check provider, the service whose widget tells people from scripts. Save the secret it gives you as a Secret Key named `bot_check_secret`, and give that key the provider's verify URL as its only Destination.
+- This example writes the provider's verify URL as `https://captcha.example.com/verify`, sends it `{ "secret": ..., "response": ... }` as JSON, and reads `{ "success": true }` from its answer. Use your provider's own URL and field names. Without the `Content-Type` header the body goes out form-encoded, which is what some providers take.
+- A page of your own that the link in the e-mail opens, `https://www.example.com/confirm.html` here.
+
+### The first ticket
+
+`"body"`. Both rows have an operator and no `value`, which compares with [`undefined`](/tickets/conditions.md#null-and-undefined): `!=` passes when the field is there. A call without an `email` or a `bot_token` fails with `CONDITION_FAILED` before any action runs.
+
+The `req` is the bot check, and it is the **first** action: nothing is stored and no e-mail is sent until the provider has accepted the token. `"secret": "${CLIENT_SECRET}"` is the Secret Key the action names in `secretName`, and `"response": "${body[bot_token]}"` is the token the provider's widget gave the page.
+
+`{ "key": "body[success]", "operator": "=", "value": true }` is the Check answer of that call. A token the provider does not accept, one a script made up or an empty one, fails it with `CONDITION_FAILED` and `action: { act: "cond", path: "actions[0].actions[0]" }`, and the chain stops there. If your provider's answer also names the site the check was solved on, add a row for it, so a token solved on another site does not pass.
+
+`"table": { "name": "mail_pending", "access_group": "admin" }`. The `pstr` stores the address in an admin table, which no visitor and no user of your app below admin can read or post into.
+
+The `mail` in the `pstr`'s Then chain sends the confirmation template to `${body[email]}`. Its `link` placeholder ends in `${response[record_id]}`, the ID of the record just posted. This is the one e-mail that goes to an address the caller chose, which is why its template must hold nothing of value: a stranger who gets it loses nothing, and every one of them costs the sender a solved bot check.
+
+The ticket has no Respond, so the caller is answered with the receipt, which does not hold the record ID. The only way to learn the ID is to read the e-mail.
+
+### The second ticket
+
+`"body"`. `c` is the record ID from the link, and `bot_token` a fresh token from the widget on the confirm page.
+
+The same bot check comes first again, so trying record IDs one after another costs a solved check for every try.
+
+`"record_id": "${body[c]}"`. The `getr` reads the record the link names, as the project owner. An ID that names no record fails the action with `ACTION_FAILED` and `detail: { "code": "NOT_EXISTS", ... }`.
+
+The Check answer of that read has four rows:
+
+- `list[0][table][name]` must be `mail_pending` and `list[0][table][access_group]` must be `admin`. `record_id` reads a record of any table, and finds one by its unique ID as well, so without these two rows a caller could name any record that has an `email` in its data, such as one they posted themselves into a public table with a stranger's address in it. Only you and your admins can post into an admin table.
+- `list[0][record_id]` is captured as `PENDING` and `list[0][data][email]` as `EMAIL`. A row with `!=` and no `value` passes when the field is there.
+
+The second `getr` reads the `mail_sent` table by the `email` index, and its Check answer, a row with `=` and no `value`, passes only when no record is there: an address that already got the real e-mail does not get it again.
+
+`"unique_id": "sent-${placeholder[PENDING]}"`. The `pstr` marks the address as sent, under a unique ID built from the pending record's ID, before the e-mail goes out (see [A record posted once](/tickets/actions.md#a-record-posted-once)). A link used again stops at the read of `mail_sent`; when that read misses the record (see below), it is refused here with `Unique ID "sent-..." is already taken.`
+
+`"to": "${placeholder[EMAIL]}"`. The real e-mail goes to the address the first ticket stored in the record, never to one in this request. `"retry": true` tries a failed send again.
+
+### The page
+
+```js
+// The page with the form. getBotToken() stands for your bot-check provider's widget.
+await skapi.consumeTicket({
+    ticket_id: 'mail-ask',
+    method: 'POST',
+    data: {
+        email: emailInput.value.trim().toLowerCase(),
+        bot_token: await getBotToken()
+    }
+});
+// Tell the visitor to check their inbox.
+```
+
+```js
+// confirm.html, the page the link in the e-mail opens.
+const c = new URLSearchParams(location.search).get('c');
+
+await skapi.consumeTicket({
+    ticket_id: 'mail-confirm',
+    method: 'POST',
+    data: { c, bot_token: await getBotToken() }
+});
+// Tell the visitor the discount code is on its way.
+```
+
+Neither call has `auth: true`: the visitor has no account, and both tickets are open POST endpoints.
+
+### What this does and does not guarantee
+
+What holds:
+
+- **No e-mail without a passed bot check.** With a missing token both tickets stop at their condition, and with a made-up one at their first Check answer: nothing is stored and nothing is sent.
+- **The real e-mail goes only to an address whose inbox the link was read in.** A made-up ID fails the read, and the ID of a record in any other table fails the two table rows.
+- **A link sends once.** Used again, it stops at the read of `mail_sent`, or at the post.
+- **One real e-mail for an address.** A second request for the same address gets a second confirmation e-mail, and its link sends nothing: the read of `mail_sent` finds the address.
+
+What does not:
+
+- **A confirmation e-mail can still reach a stranger.** Someone who solves a bot check for each one can have your confirmation e-mail sent to addresses that are not theirs, each counting as one of your monthly sends. The bot check makes that slow and costly; it does not make it impossible.
+- **Letter case.** The server does not lowercase an address. `A@example.com` and `a@example.com` are two values in the `email` index, so someone who calls the endpoint directly can get the real e-mail for one inbox more than once by changing the case. The page above lowercases the address; a direct caller does not have to.
+- **Two confirmations in the same moment.** A read by an index can miss a record posted a moment before (see [A record posted once](/tickets/actions.md#a-record-posted-once)), so two links for the same address that are opened at the same moment can both send.
+- **The record ID is the proof.** It holds five random characters beside its time, about 900 million possibilities for each millisecond, and every guess costs a solved bot check. That is enough for a discount code, not for something that must withstand a determined attacker.
+- **A send that fails leaves the address marked.** The post comes before the e-mail, so if the send fails for good (the month's sends are used up, say), the address is in `mail_sent` without having got the e-mail. Delete that record to let the visitor ask again.
+
+The pending records stay in `mail_pending` until you delete them.
+
 ## Repeating Every 30 Minutes
 
 A ticket that runs on its own every half hour, with nothing outside Skapi calling it: it answers at once, waits, does its work, and then calls its own URL to start the next round.
@@ -597,16 +830,29 @@ A ticket that runs on its own every half hour, with nothing outside Skapi callin
   "ticket_id": "poster",
   "description": "Posts a record every 30 minutes",
   "concurrency": 1,
-  "condition": { "method": "GET" },
+  "condition": {
+    "method": "GET",
+    "params": [{ "key": "secret", "operator": "=", "value": "k7Qw2ZpL9xVb4TnR8sYc" }]
+  },
   "actions": [
     { "act": "resp", "exe": { "status": 200, "body": { "ok": true }, "resume": "30m" } },
     { "act": "pstr", "exe": { "table": { "name": "post", "access_group": "public" }, "data": { "at": "${ticket[timestamp]}" } } },
-    { "act": "req", "exe": { "method": "GET", "url": "https://eu73.skapi.dev/tg/eu73kXm2PqA9vLb4/poster" } }
+    { "act": "req", "exe": { "method": "GET", "url": "https://eu73.skapi.dev/tg/eu73kXm2PqA9vLb4Hs2d/poster", "params": { "secret": "${params[secret]}" } } }
   ]
 }
 ```
 
-`"resume": "30m"`. The Respond answers the caller and leaves the rest of the chain to a queued run half an hour later: the record is posted, then the `req` calls the ticket's own GET endpoint, which answers at once and queues the next round. The `req` is allowed because the Respond comes before it in the chain: the self-call is made from a queued run, counted, delayed and logged like any other. The same `req` placed before the Respond, or in a ticket with no Respond, is refused when you register, since the call would then run inside the request it is answering (see [URL and address rules](/tickets/actions.md#url-and-address-rules)). Open the endpoint once in a browser to start it; switch the ticket off (the switch at the top of the ticket, or `disable` from the MCP server) to stop it, and the round that was waiting is skipped and logged as a failed row with `skipped: disabled`.
+`"resume": "30m"`. The Respond answers the caller and leaves the rest of the chain to a queued run half an hour later: the record is posted, then the `req` calls the ticket's own GET endpoint, which answers at once and queues the next round. The `req` is allowed because the Respond comes before it in the chain: the self-call is made from a queued run, counted, delayed and logged like any other. The same `req` placed before the Respond, or in a ticket with no Respond, is refused when you register, since the call would then run inside the request it is answering (see [URL and address rules](/tickets/actions.md#url-and-address-rules)). Open the start link once in a browser to start it; switch the ticket off (the switch at the top of the ticket, or `disable` from the MCP server) to stop it, and the round that was waiting is skipped and logged as a failed row with `skipped: disabled`.
+
+`{ "key": "secret", "operator": "=", "value": "k7Qw2ZpL9xVb4TnR8sYc" }` is the lock on the link. The value is a long random string you make up for this ticket, letters and digits starting with a letter; it is not one of your Secret Keys. The start link carries it:
+
+```
+https://eu73.skapi.dev/tg/eu73kXm2PqA9vLb4Hs2d/poster?secret=k7Qw2ZpL9xVb4TnR8sYc
+```
+
+and `"params": { "secret": "${params[secret]}" }` on the self-call sends on the value the round was called with, so every round passes the same row. A ticket knows its own call by the `X-Skapi-Ticket` header, which anyone can send: without this row, somebody who has the link could send that header, make calls wait in the ticket's line, and spend your queued runs. With it, a call that has no `secret` or a wrong one fails the condition with `CONDITION_FAILED`, whatever headers it sends. The condition is checked before the line, so that call spends none of your queued runs and joins no line; it only shows in the Log tab as a failed row. Keep the start link private: whoever has it can start the loop.
+
+`"at": "${ticket[timestamp]}"` is the time the call that started the round arrived, half an hour before the post; the record's own `uploaded` is when it was posted.
 
 The rounds land on whole minutes: a delay is rounded to the nearest `:00`, so a loop started at 10:00 runs at 10:30, 11:00 and so on, however many seconds each round takes (see [Going on later](/tickets/actions.md#going-on-later-queued-runs)).
 
@@ -628,6 +874,7 @@ A chain has no loop, but a ticket that calls itself can walk a list one item per
   "condition": {
     "method": "GET",
     "params": [
+      { "key": "secret", "operator": "=", "value": "k7Qw2ZpL9xVb4TnR8sYc" },
       { "key": "cursor", "operator": "=", "setValueWhenMatch": "" },
       { "key": "cursor", "operator": "!=" }
     ]
@@ -670,8 +917,8 @@ A chain has no loop, but a ticket that calls itself can walk a list one item per
             "act": "req",
             "exe": {
               "method": "GET",
-              "url": "https://eu73.skapi.dev/tg/eu73kXm2PqA9vLb4/walk",
-              "params": { "cursor": "${response[body][next]}" }
+              "url": "https://eu73.skapi.dev/tg/eu73kXm2PqA9vLb4Hs2d/walk",
+              "params": { "secret": "${params[secret]}", "cursor": "${response[body][next]}" }
             }
           }
         ]
@@ -687,7 +934,11 @@ The API in this example answers `GET https://api.example.com/items?limit=1&curso
 { "items": [{ "id": "itm_1", "name": "First" }], "next": "itm_1" }
 ```
 
-and with `"next": null` on the last item. Open the ticket's GET link once in a browser to start the walk.
+and with `"next": null` on the last item. Open the ticket's GET link once in a browser, with `?secret=k7Qw2ZpL9xVb4TnR8sYc` on it, to start the walk.
+
+### The secret row
+
+`{ "key": "secret", "operator": "=", "value": "k7Qw2ZpL9xVb4TnR8sYc" }` is the lock on the link, as in [Repeating Every 30 Minutes](#repeating-every-30-minutes): a random string you make up, carried by the start link and sent on by the self-call. A call without it fails the condition, spends no queued run and joins no line.
 
 ### The cursor rows
 
@@ -707,7 +958,7 @@ The `req` to `https://api.example.com/handle` is the work done for each item: re
 
 `{ "key": "body[next]", "operator": ">", "value": "" }` passes while the API names a next cursor. An ordering operator never passes on `null`, so the last item stops here.
 
-The last `req` calls the ticket's own GET link with `cursor` set to `${response[body][next]}`, and the next round starts.
+The last `req` calls the ticket's own GET link with `cursor` set to `${response[body][next]}` and the `secret` this round was called with, and the next round starts.
 
 ### How it ends
 
@@ -717,24 +968,24 @@ If the `req` that handles an item fails, the round stops there and so does the w
 
 ### Things to know about a walk
 
-- **`"concurrency": 1` is part of the recipe**, as in [Repeating Every 30 Minutes](#repeating-every-30-minutes): one walk at a time, and a second click on the link is refused with `TICKET_BUSY`. The link is still open, so anyone who has it can start a walk while none is running.
+- **`"concurrency": 1` is part of the recipe**, as in [Repeating Every 30 Minutes](#repeating-every-30-minutes): one walk at a time, and a second click on the link is refused with `TICKET_BUSY`. Whoever has the start link, `secret` included, can start a walk while none is running, so keep it private.
 - **Each round is two queued ticket runs** against the plan's month: the run after the Respond, and the self-call's place in the line. A list of 1,000 items is about 2,000 queued runs. On Trial, whose month holds 100, a walk stops after about 50 items with `QUOTA_EXCEEDED`.
-- **A cursor in a link can change shape.** Query string values are JSON-parsed when they parse, so a cursor of `1` arrives as the number `1`, and `true`, `null` or `1e5` arrive as something other than the text the API sent. For a cursor you do not control, call the POST link with a JSON body instead: make the condition `"method": "POST"` with the two `cursor` rows under `body`, read `${body[cursor]}`, and end the round with
+- **A cursor in a link can change shape.** Query string values are JSON-parsed when they parse, so a cursor of `1` arrives as the number `1`, and `true`, `null` or `1e5` arrive as something other than the text the API sent. For a cursor you do not control, call the POST link with a JSON body instead: make the condition `"method": "POST"` with the `secret` row and the two `cursor` rows under `body`, read `${body[cursor]}`, and end the round with
 
   ```json
   {
     "act": "req",
     "exe": {
       "method": "POST",
-      "url": "https://eu73.skapi.dev/tp/eu73kXm2PqA9vLb4/walk",
+      "url": "https://eu73.skapi.dev/tp/eu73kXm2PqA9vLb4Hs2d/walk",
       "headers": { "Content-Type": "application/json" },
-      "data": { "cursor": "${response[body][next]}" }
+      "data": { "secret": "${body[secret]}", "cursor": "${response[body][next]}" }
     }
   }
   ```
 
-  A JSON body keeps every value as it was sent. Start that walk with a POST of an empty JSON body, `{}`, instead of opening a link.
-- **An API that refuses an empty cursor** on the first page needs the first cursor from you: start the walk with `?cursor=<the first cursor>` on the link.
+  A JSON body keeps every value as it was sent. Start that walk with a POST of the JSON body `{ "secret": "k7Qw2ZpL9xVb4TnR8sYc" }` instead of opening a link.
+- **An API that refuses an empty cursor** on the first page needs the first cursor from you: start the walk with `&cursor=<the first cursor>` added to the start link.
 - **An array inside one request body cannot be walked.** When a webhook's body holds a list, such as `items: [...]`, of a length you do not know, no reference can pick "the next item": a reference cannot hold another reference, and nothing can hand "the rest" to the next round. Only fixed places can be read, `${body[items][0]}`, `${body[items][1]}` and so on, and the first one that is not there fails with `PATH_NOT_FOUND`. Ask the sender's API for the list one item at a time instead, as this ticket does.
 
 ## Polling for New Items
@@ -749,6 +1000,7 @@ A ticket that keeps asking an API for new events: it handles them one after anot
   "condition": {
     "method": "GET",
     "params": [
+      { "key": "secret", "operator": "=", "value": "k7Qw2ZpL9xVb4TnR8sYc" },
       { "key": "since", "operator": "=", "setValueWhenMatch": "0" },
       { "key": "since", "operator": "!=" },
       { "key": "wait", "operator": "=", "setValueWhenMatch": "0m" },
@@ -776,8 +1028,8 @@ A ticket that keeps asking an API for new events: it handles them one after anot
                 "act": "req",
                 "exe": {
                   "method": "GET",
-                  "url": "https://eu73.skapi.dev/tg/eu73kXm2PqA9vLb4/poll",
-                  "params": { "since": "${params[since]}", "wait": "5m" }
+                  "url": "https://eu73.skapi.dev/tg/eu73kXm2PqA9vLb4Hs2d/poll",
+                  "params": { "secret": "${params[secret]}", "since": "${params[since]}", "wait": "5m" }
                 }
               }
             ]
@@ -796,8 +1048,8 @@ A ticket that keeps asking an API for new events: it handles them one after anot
             "act": "req",
             "exe": {
               "method": "GET",
-              "url": "https://eu73.skapi.dev/tg/eu73kXm2PqA9vLb4/poll",
-              "params": { "since": "${response[body][events][0][ts]}", "wait": "0m" }
+              "url": "https://eu73.skapi.dev/tg/eu73kXm2PqA9vLb4Hs2d/poll",
+              "params": { "secret": "${params[secret]}", "since": "${response[body][events][0][ts]}", "wait": "0m" }
             }
           }
         ]
@@ -813,16 +1065,17 @@ The API in this example answers `GET https://api.example.com/events?limit=1&sinc
 { "events": [{ "id": "evt_7", "ts": 1791532099 }] }
 ```
 
-Open the ticket's GET link once in a browser to start it, and switch the ticket off to stop it.
+Open the ticket's GET link once in a browser, with `?secret=k7Qw2ZpL9xVb4TnR8sYc` on it, to start it, and switch the ticket off to stop it.
 
 ### What travels with each call
 
 A ticket keeps nothing between rounds, so what the next round must know goes into the call that starts it:
 
+- **`secret`** is the lock on the link, as in [Repeating Every 30 Minutes](#repeating-every-30-minutes): the first condition row requires it, and both self-calls send on the value the round was called with. A call without it fails the condition, spends no queued run and joins no line.
 - **`since`** is the place the loop has reached. A round that handled an event calls the link with that event's `ts`; a round that found nothing passes on the `since` it was called with.
 - **`wait`** is how long the next round waits before it asks. `"resume": "${params[wait]}"` is a [reference in `resume`](/tickets/actions.md#after-the-answer-resume): `0m` after an event, so the events that are waiting are handled one right after another, and `5m` after an empty round.
 
-The four condition rows give both a value on the first round, the way `cursor` gets one in [Walking a List](#the-cursor-rows): a link without `since` starts from `0`, and one without `wait` does not wait.
+The four rows on `since` and `wait` give both a value on the first round, the way `cursor` gets one in [Walking a List](#the-cursor-rows): a link without `since` starts from `0`, and one without `wait` does not wait.
 
 ### An empty round
 

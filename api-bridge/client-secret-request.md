@@ -84,7 +84,7 @@ A [ticket](/tickets/introduction.md) is an HTTP endpoint of your own project, an
 ```js
 let answer = await skapi.forwardRequest({ order: 'A-1001' }, {
     secretName: 'orders_hook_key',
-    url: 'https://eu73.skapi.dev/tp/eu73kXm2PqA9vLb4/order-paid',
+    url: 'https://eu73.skapi.dev/tp/eu73kXm2PqA9vLb4Hs2d/order-paid',
     headers: { Authorization: 'Bearer $CLIENT_SECRET' }
 });
 ```

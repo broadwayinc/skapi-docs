@@ -189,7 +189,8 @@ your project.
 
 Each value is the `message_id` of a template you have already sent to the e-mail endpoint. Open the
 `Automated Emails` page and select the e-mail type: every template you have uploaded is listed there
-with its `message_id`.
+with its `message_id`. The MCP server's e-mail template tool answers the same value as `template_id`
+when it uploads or lists a template.
 
 The e-mail that actually goes out is chosen in this order:
 

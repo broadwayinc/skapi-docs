@@ -228,7 +228,7 @@ The first row passes only when the body has no `coupon`. The second passes only 
 
 ## `return200` and `method`
 
-`return200: true` answers HTTP 200 even when the consumption fails. The body still carries the error, so a caller that reads it knows what happened, but a webhook sender that retries on non-2xx answers stops retrying. It covers every failure raised once the ticket has been read, `TICKET_EXPIRED`, `TICKET_EXHAUSTED`, `USER_LIMIT_REACHED` and `ISSUER_CANNOT_CONSUME` included. Only `INTERNAL_ERROR` is still answered with 500. See [`return200`](/tickets/errors.md#return200).
+`return200: true` answers HTTP 200 even when the consumption fails. The body still carries the error, so a caller that reads it knows what happened, but a webhook sender that retries on non-2xx answers stops retrying. It covers every failure raised once the ticket has been read, `TICKET_EXPIRED`, `TICKET_EXHAUSTED`, `USER_LIMIT_REACHED` and `ISSUER_CANNOT_CONSUME` included. `TICKET_DISABLED` and `EVENT_ONLY` are answered 400 whatever `return200` says, and `INTERNAL_ERROR` is always answered with 500. See [`return200`](/tickets/errors.md#return200).
 
 `method` restricts the ticket to GET or POST. A request with the other method is refused with `METHOD_NOT_ALLOWED` and `detail: { expected, received }`. When absent, both are allowed.
 
@@ -513,7 +513,7 @@ An action reads the result as `${placeholder[GROUP]}`, for instance `{ "act": "a
 ]
 ```
 
-The keys are the consumer's [`UserProfile`](/api-reference/data-types/README.md#userprofile) attributes (`user_id`, `email`, `name`, `locale`, `email_verified`, `email_public` and so on; the verified and public flags are booleans), plus `access_group` as a number and `timestamp` (the approval time in milliseconds, taken from the account's `approved` attribute). Two more, `records` (how many records the user uploaded) and `subscribers`, are looked up only when a row names them.
+The keys are the consumer's [`UserProfile`](/api-reference/data-types/README.md#userprofile) attributes (`user_id`, `email`, `name`, `locale`, `email_verified`, `email_public` and so on; the verified and public flags are booleans), plus `access_group` as a number and `timestamp` (the approval time in milliseconds, taken from the account's `approved` attribute). Two more, `records` (how many records the user uploaded) and `subscribers`, are looked up only when a row names them. The profile attributes and `access_group` are read from the caller's sign-in token as it was last refreshed, not from the live account: a change made since then, such as a new access group, is seen once the token is refreshed, which `getProfile({ refreshToken: true })` does.
 
 `user` rows follow [the key rule](#rows-on-the-same-key), and an attribute the account does not have is a mismatch. They always compare with a value, and capture nothing: an action reads an attribute as `${user[<key>]}`, and all of them as `${user}`.
 
@@ -724,7 +724,7 @@ On the dashboard you rarely type one yourself: the **`${ }`** button next to an 
 | `${record_access}` | the record id the condition's [`record_access`](#record-access) names. `consumeTicket()` with `auth: true` only |
 | `${response}`, `${response[key]}` | the answer of the enclosing action: the record a `pstr` posted, the records a `getr` read (`${response[list][0][record_id]}`), the response of a `req` (`${response[status]}`, `${response[headers][content-type]}`, `${response[body][key]}`), the SUCCESS text of a grant or a send. Only in that action's Then chain (`actions`). See [Then on every action](/tickets/actions.md#then-on-every-action) |
 | `${error}`, `${error[key]}` | in an `err` chain, the failure it handles: `code`, `message`, `detail`, `action`, `path`. See [Error chains](/tickets/actions.md#error-chains-with-error) |
-| `${ticket}`, `${ticket[key]}` | this consumption: `id`, `service`, `owner`, `consume_id`, `timestamp` and `hash` |
+| `${ticket}`, `${ticket[key]}` | this consumption: `id`, `service`, `owner`, `consume_id`, `timestamp` and `hash`. `timestamp` is the time the call arrived, in milliseconds; in a run that goes on later (after a Respond, or after waiting in line) it is still that call's time, not the time the run started |
 | `${CLIENT_SECRET}` | reserved: the value of a Secret Key, only in the `headers`, `data` and `params` values of a `req` action that names a `secretName`. See [Sending a Secret Key](/tickets/actions.md#sending-a-secret-key) |
 
 `${body}` is always the request the ticket received, at every depth: in a `req` action's nested actions and in `err` chains as well. The answer of a `req` is `${response}`.
