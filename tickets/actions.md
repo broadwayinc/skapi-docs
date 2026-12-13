@@ -4,14 +4,14 @@ Actions are what a ticket does once its condition passes. A ticket holds an orde
 
 ```ts
 Action = {
-  act: "acsg" | "acsr" | "pstr" | "getr" | "req" | "mail" | "nlsd" | "push" | "resp" | "cond",
+  act: "acsg" | "acsr" | "pstr" | "getr" | "req" | "mail" | "nlsd" | "push" | "conv" | "resp" | "cond",
   exe: { ... },            // parameters, templated
   err?: Action[],          // error chain
-  retry?: boolean          // try again on a failure (every action but resp and cond)
+  retry?: boolean          // try again on a failure (every action but conv, resp and cond)
 }
 ```
 
-There are ten actions:
+There are eleven actions:
 
 | `act` | does | answers |
 |---|---|---|
@@ -23,6 +23,7 @@ There are ten actions:
 | `mail` | send a custom e-mail to one address or one user | the SUCCESS text of the send |
 | `nlsd` | send a stored newsletter to a group | the SUCCESS text of the send |
 | `push` | send a push notification to users | the SUCCESS text of the send |
+| `conv` | convert a value to or from base64 or JSON text | the converted value |
 | `resp` | answer the caller now, then stop or go on later | |
 | `cond` | Check answer: rows on the enclosing action's answer | |
 
@@ -36,11 +37,11 @@ The **Actions** section of a ticket is the chain as cards, one per action, in th
 
 *The first action of a payment webhook's chain. It posts the order; in its Then chain a Check answer reads the record posted and captures its id, and a Set access group lifts the buyer's access group.*
 
-- The select at the top of a card picks the action: **Post record** (`pstr`), **Read records** (`getr`), **HTTP request** (`req`), **Set access group** (`acsg`), **Grant record access** (`acsr`), **Send e-mail** (`mail`), **Send newsletter** (`nlsd`), **Send notification** (`push`), **Respond** (`resp`) or **Check answer** (`cond`). The arrows reorder cards, the cross removes one, and **+ Add action** appends one. The label on the card, such as `actions[0]`, is the path the log and the error body use for it.
+- The select at the top of a card picks the action: **Post record** (`pstr`), **Read records** (`getr`), **HTTP request** (`req`), **Set access group** (`acsg`), **Grant record access** (`acsr`), **Send e-mail** (`mail`), **Send newsletter** (`nlsd`), **Send notification** (`push`), **Convert** (`conv`), **Respond** (`resp`) or **Check answer** (`cond`). The arrows reorder cards, the cross removes one, and **+ Add action** appends one. The label on the card, such as `actions[0]`, is the path the log and the error body use for it.
 - Each field is one key of `exe`. The **${ }** button next to a field writes a reference for you, and **[Show every reference]** at the top of the section lists every root and what it reads.
 - **[Show advanced (JSON)]** holds the keys a card groups together, such as a `pstr`'s reference, readonly, source and subscription. **[Show other fields (JSON)]** holds keys the card has no control for; they are merged into the action on save.
 - **[Show then]** on every card but a Respond's and a Check answer's holds the card's Then chain, which reads the answer as `${response[...]}`. To check the answer, add a **Check answer** card inside it: one list of **Answer** rows, keys paths in the answer.
-- **Retry** on those eight cards is `retry: true`: the action is tried again on a failure.
+- **Retry** on the cards of the actions that can be tried again (all but Convert, Respond and Check answer) is `retry: true`: the action is tried again on a failure.
 - **[Show on error]** opens the card's error chain, labelled **On error** with its level. It is a chain like any other, and its cards read the failure as `${error[...]}`.
 - The line under the section title counts the actions used of the fifty a ticket may hold, and nesting stops at eight levels.
 
@@ -78,6 +79,7 @@ An action's parameters are templated right before it runs, by the rules in [Temp
 | `acsg`, `acsr`, `pstr`, `getr` | every key of `exe` but `condition` and `actions` |
 | `mail` | `to`, `user_id`, `placeholders` |
 | `push` | `user_id`, `title`, `body` |
+| `conv` | `value`; `to` is written out |
 | `resp` | `status`, `body`, `resume` |
 | `nlsd` | nothing: the group and the newsletter ID are written out |
 | `cond` | nothing: its parts are rows, compared as written |
@@ -775,6 +777,114 @@ On the dashboard the **Send notification** card has **User IDs**, separated by c
 To notify everyone who subscribed to a user, post a record as that user with `table.subscription.notify_subscribers`, in a [`pstr`](#pstr-post-a-record) with `user_id`, and write the text they see in its `notification`. See [Notifications from Records](/notification/send-notifications.md#notifications-from-records).
 :::
 
+## `conv`: convert a value
+
+```ts
+exe: {
+  value: any;                                        // the value to convert, any JSON, templated
+  to: "base64" | "base64url" | "text_from_base64" | "text_from_base64url" | "value_from_json" | "json_text";  // written out
+  actions?: TicketAction[];                          // the Then chain, reading the converted value as ${response}
+}
+```
+
+Turns one value into another form: base64 text, the text a base64 value holds, the value a JSON text holds, or JSON text. It answers the converted value, which its Then chain reads as `${response}`, and as `${response[key]}` when the answer is an object or a list.
+
+- **`value`** is any JSON and is templated. A value that is one whole reference keeps its type, so `"${response[body]}"` can be an object; text with a reference inside it is text. It is required, and `null` counts as a value.
+- **`to`** names the conversion and is written out, never a reference:
+
+| `to` | answers |
+|---|---|
+| `base64` | the value as UTF-8 text, in standard base64 with `=` padding. A value that is not text (an object, a list, a number, `true`, `false` or `null`) is written as compact JSON text first, the way a reference inside text writes it. |
+| `base64url` | the same in the URL-safe alphabet (`-` and `_` instead of `+` and `/`), without padding. |
+| `text_from_base64` | the text a base64 value holds. The padding may be left out, and spaces and line breaks are ignored. The decoded bytes must be UTF-8 text. |
+| `text_from_base64url` | the same for the URL-safe alphabet. Padding is accepted too. |
+| `value_from_json` | the value a JSON text holds: an object, a list, text, a number, `true`, `false` or `null`. The value must be text. |
+| `json_text` | the value as compact JSON text, with no spaces between items. Text becomes a quoted JSON string. |
+
+A value that cannot be converted fails the action with `ACTION_FAILED` and code `INVALID_PARAMETER`, and the action is never retried, since the same value fails the same way. The message names the conversion and says what was wrong, but never shows the value, which may be private:
+
+```
+Convert "text_from_base64": the value is not base64.
+Convert "text_from_base64": the decoded value is not UTF-8 text.
+Convert "text_from_base64": the value is not text, so it is not base64.
+Convert "value_from_json": the value is not JSON text.
+Convert "value_from_json": the value is not text: it is already a JSON value, so there is nothing to parse.
+Convert "value_from_json": the JSON text is nested too deeply to read.
+Convert "base64": the value holds characters that cannot be written as UTF-8 text.
+```
+
+With `text_from_base64url` the messages name it and say `base64url`. `NaN` and `Infinity` are not JSON, so `value_from_json` refuses them. The `err` chain runs as it does for any action. Registration refuses `retry: true` (`"actions[0].retry": a Convert cannot be retried.`), a missing `value` (`"actions[0].exe.value" is required: the value to convert, written out or as a reference.`), a `to` that is not one of the six (`"actions[0].exe.to" should be one of base64, base64url, text_from_base64, text_from_base64url, value_from_json, json_text.`) and any other key.
+
+The converted value is the action's answer, so the [log](/tickets/errors.md) keeps it as it keeps every answer, cut to the same size: a value a `conv` decodes appears in the log row, like the response of a `req`.
+
+### Reading the JSON an AI model answers
+
+A model asked for JSON answers it as text inside its response. Parse that text, then read its fields:
+
+```json
+{
+  "act": "req",
+  "exe": {
+    "url": "https://ai.example.com/v1/answer",
+    "method": "POST",
+    "headers": { "content-type": "application/json" },
+    "data": { "prompt": "Sort this message into billing, bug or other. Answer as JSON: {\"category\": ..., \"summary\": ...}. Message: ${body[message]}" },
+    "actions": [
+      {
+        "act": "conv",
+        "exe": {
+          "value": "${response[body][text]}",
+          "to": "value_from_json",
+          "actions": [
+            {
+              "act": "pstr",
+              "exe": {
+                "table": { "name": "inbox", "access_group": "admin" },
+                "data": { "category": "${response[category]}", "summary": "${response[summary]}" }
+              }
+            }
+          ]
+        },
+        "err": [
+          { "act": "resp", "exe": { "status": 502, "body": { "error": "${error[message]}" } } }
+        ]
+      }
+    ]
+  }
+}
+```
+
+When the model answers something that is not JSON, the `conv` fails with `Convert "value_from_json": the value is not JSON text.` and its `err` chain answers the caller. A Check answer in the `conv`'s Then chain, such as `{ "key": "category", "operator": "=", "value": "billing" }`, checks a field before anything else runs.
+
+### Encoding a value in base64
+
+Some APIs want a value sent in base64. Here the request's `document` object is sent as the base64 of its JSON text:
+
+```json
+{
+  "act": "conv",
+  "exe": {
+    "value": "${body[document]}",
+    "to": "base64",
+    "actions": [
+      {
+        "act": "req",
+        "exe": {
+          "url": "https://api.example.com/v1/documents",
+          "method": "POST",
+          "headers": { "content-type": "application/json" },
+          "data": { "content": "${response}" }
+        }
+      }
+    ]
+  }
+}
+```
+
+### On the dashboard
+
+The **Convert** card has **Convert to** and **Value**. The value's type is picked next to it: **Reference**, **Text**, **Number**, **Boolean**, **JSON** or **null**.
+
 ## `resp`: answer the caller
 
 ```ts
@@ -850,6 +960,7 @@ What a Then chain reads as `${response}`, and what a Check answer in it checks, 
 | `mail` | with `to`, the text `SUCCESS: E-mail sent to <address>.` With `user_id`, `SUCCESS: E-mail sent to the user.`, or `SUCCESS: No e-mail sent. The user has no verified e-mail address.` when nothing was sent | the empty key |
 | `nlsd` | the text `SUCCESS: Newsletter sent to the subscribers of <group>.` | the empty key |
 | `push` | the text `SUCCESS: Notification queued.` | the empty key |
+| `conv` | the converted value: text, or with `value_from_json` whatever the JSON holds | the empty key for text; `field`, `items[0][id]` for an object or a list |
 | `resp`, `cond` | nothing: `${response}` inside their chains is still the enclosing action's answer | |
 
 **A posted record** (`pstr`): the fields `postRecord()` returns, with `data` as the record holds it; see the example under [What `${response}` holds](#what-response-holds).
@@ -869,6 +980,8 @@ What a Then chain reads as `${response}`, and what a Check answer in it checks, 
 ```json
 { "status": 200, "headers": { "content-type": "application/json" }, "body": { "status": "ok", "shipment": { "id": "shp_9x4c" } } }
 ```
+
+**A converted value** (`conv`): text for every conversion but `value_from_json`, whose answer is the value the JSON text holds, so `${response[category]}` reads a field of a parsed object. See [`conv`](#conv-convert-a-value).
 
 **A grant or a send** (`acsg`, `acsr`, `mail`, `nlsd`, `push`): one line of text, so `${response}` is that text and a Check answer row reads it with the empty key, as in `{ "key": "", "operator": ">=", "value": "SUCCESS" }`.
 
@@ -921,7 +1034,7 @@ The Check answer captures the id of the record the `pstr` posted, and the `req` 
 
 `retry: true` on an `acsg`, `acsr`, `pstr`, `getr`, `req`, `mail`, `nlsd` or `push` action tries it again when it fails: up to **three more times**, with pauses of 1, 2 and 4 seconds, as long as the [time budget](#limits-and-the-time-budget) still holds the pause plus a second. What is retried is the action itself; a failure inside its Then chain, and a `TIMEOUT`, are never retried, and neither is a refusal that waiting cannot change: a project with no email alias, an address that is not an e-mail address, a `mail` action's `user_id` that is not a user ID, a record a `getr` names by its ID that does not exist, a template or a newsletter that no longer exists, or the month's e-mail sends used up (`QUOTA_EXCEEDED`). Those fail at once. The last failure is the one reported and the one the `err` chain runs for, once. The log row of the action carries `attempts` and `retried`, the earlier failures, so a call that succeeded on its second try reads `ok after 2 tries` in the dashboard.
 
-A Respond or a Check answer cannot be retried; registration refuses `retry: true` on either with `"actions[0].retry": a Respond cannot be retried.` On the dashboard the eight cards have a **Retry** checkbox.
+A Convert, a Respond or a Check answer cannot be retried; registration refuses `retry: true` on each with `"actions[0].retry": a Respond cannot be retried.` (or `a Convert`). On the dashboard the eight cards of the other actions have a **Retry** checkbox.
 
 ## Going on later: queued runs
 

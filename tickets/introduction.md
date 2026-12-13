@@ -209,6 +209,7 @@ type Action =
   | { act: "mail"; exe: { template: string; to?: string; user_id?: string; placeholders?: { [name: string]: string | number | boolean } } & Then; err?: Action[]; retry?: boolean } // send a custom e-mail to an address (to) or to a user (user_id): exactly one of the two
   | { act: "nlsd"; exe: { group: "public" | "authorized" | number | string; newsletter: string } & Then; err?: Action[]; retry?: boolean } // send a stored newsletter
   | { act: "push"; exe: { user_id: string | string[]; title: string; body: string } & Then; err?: Action[]; retry?: boolean } // send a push notification to users
+  | { act: "conv"; exe: { value: any; to: "base64" | "base64url" | "text_from_base64" | "text_from_base64url" | "value_from_json" | "json_text" } & Then; err?: Action[] } // convert a value to or from base64 or JSON text
   | { act: "resp"; exe: Respond; err?: Action[] }    // answer the caller now, then stop or go on later
   | { act: "cond"; exe: CheckAnswer; err?: Action[] }; // a check on the enclosing action's answer, inside a Then chain only
 

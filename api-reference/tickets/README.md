@@ -426,6 +426,15 @@ type TicketAction =
         retry?: boolean;
     }
     | {
+        act: 'conv'; // Convert: one value to or from base64 or JSON text. Answers the converted value, read as ${response} in its Then chain (${response[key]} for parsed JSON). A value it cannot convert fails the action with ACTION_FAILED (detail code INVALID_PARAMETER); the message never holds the value. Never retried.
+        exe: {
+            value: any; // Any JSON, templated: a value that is one whole reference keeps its type. Required; null is a value.
+            to: 'base64' | 'base64url' | 'text_from_base64' | 'text_from_base64url' | 'value_from_json' | 'json_text'; // Literal. base64, base64url: the value as UTF-8 text, encoded (base64url: URL-safe, no padding); a value that is not text is written as compact JSON text first. text_from_base64, text_from_base64url: the text the value holds (padding optional, whitespace ignored; must be UTF-8 text). value_from_json: the value a JSON text holds (the value must be text). json_text: the value as compact JSON text.
+            actions?: TicketAction[]; // The Then chain. Reads the converted value as ${response}.
+        };
+        err?: TicketAction[];
+    }
+    | {
         act: 'resp'; // Respond: answer the caller now, then stop or go on. One per run.
         exe: {
             status?: number | string; // 100 to 599, or a reference. Default 200. An error status is an answer, not a failure.
@@ -455,7 +464,7 @@ Every string value of `exe` is templated right before the action runs (for `req`
 | `${user}`, `${user[key]}` | the consumer's attributes. `consumeTicket()` with `auth: true` only |
 | `${ip}`, `${user_agent}`, `${method}` | the caller's IP address, user agent and HTTP method |
 | `${record_access}` | the record id the condition's `record_access` names. `consumeTicket()` with `auth: true` only |
-| `${response}`, `${response[key]}` | the answer of the enclosing action, in its Then chain (`actions`) only: the record a `pstr` posted, the records a `getr` read (`list`, `endOfList`, `startKey`), the response of a `req` (`status`, `headers`, `body`), the SUCCESS text of a grant or a send |
+| `${response}`, `${response[key]}` | the answer of the enclosing action, in its Then chain (`actions`) only: the record a `pstr` posted, the records a `getr` read (`list`, `endOfList`, `startKey`), the response of a `req` (`status`, `headers`, `body`), the converted value of a `conv`, the SUCCESS text of a grant or a send |
 | `${error}`, `${error[key]}` | in an `err` chain: `code`, `message`, `detail`, `action`, `path` |
 | `${ticket}`, `${ticket[key]}` | this consumption: `id`, `service`, `owner`, `consume_id`, `timestamp`, `hash`; `${ticket[now]}` is the time the value is filled in, in milliseconds |
 | `${CLIENT_SECRET}` | reserved: see below |
@@ -495,7 +504,7 @@ type TicketError = {
     message: string; // Human readable, one sentence.
     stage: 'ticket' | 'condition' | 'action';
     action?: { // Only when stage is 'action'.
-        act: 'acsg' | 'acsr' | 'pstr' | 'getr' | 'req' | 'mail' | 'nlsd' | 'push' | 'resp' | 'cond';
+        act: 'acsg' | 'acsr' | 'pstr' | 'getr' | 'req' | 'mail' | 'nlsd' | 'push' | 'conv' | 'resp' | 'cond';
         path: string; // The failed action's place in the ticket, such as "actions[1].err[0]".
     };
     detail?: { [key: string]: any }; // Code specific, such as { field, keys } on CONDITION_FAILED, { status, body } or { reason } on REQUEST_FAILED, and { concurrency, running, waiting, self_calling } on TICKET_BUSY. See the error table.
