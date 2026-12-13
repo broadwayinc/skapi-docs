@@ -213,8 +213,12 @@ function loadPage(sitePath, report, text) {
     eachProseLine(lines, (line, i) => {
         let m = line.match(/^ {0,3}(#{1,6})[ \t]+(.*)$/);
         if (!m) return;
-        let text = headingText(m[2]);
-        let base = slugifyHeading(text);
+        // "## Title {#id}": a custom anchor (VitePress), kept so an old link still lands on a
+        // renamed heading. The id is the slug, and the marker is not part of the heading.
+        let custom = m[2].match(/^(.*?)[ \t]+\{#([A-Za-z0-9_-]+)\}[ \t]*$/);
+        if (custom) lines[i] = line.slice(0, line.length - m[2].length) + custom[1];
+        let text = headingText(custom ? custom[1] : m[2]);
+        let base = custom ? custom[2].toLowerCase() : slugifyHeading(text);
         let slug = base;
         for (let n = 1; taken[slug]; n++) slug = `${base}-${n}`;
         taken[slug] = true;

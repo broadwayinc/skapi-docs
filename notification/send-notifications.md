@@ -259,7 +259,7 @@ You can also target a specific user or multiple users by providing their IDs, up
 The notification arrives with `sender` (the admin's user ID) and `sender_type` (`"admin"`, or `"owner"` for the project owner), set by the server, so the recipient's service worker can tell it apart from a notification any user could send. See [Trusting the Sender](/realtime/trust.md#push-notifications).
 
 :::tip Sending from the server
-A [Ticket](/tickets/introduction.md) can send a notification with no admin signed in: after a payment webhook, on a schedule, or when a signed-in user calls it. See the [`push` action](/tickets/actions.md#push-send-a-push-notification).
+A [Ticket](/tickets/introduction.md) can send a notification with no admin signed in: after a payment webhook, on a schedule, or when a signed-in user calls it. See the [`send_notification` action](/tickets/actions.md#push-send-a-push-notification).
 :::
 
 ### Steps:

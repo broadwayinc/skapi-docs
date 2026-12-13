@@ -370,7 +370,7 @@ Public-key signatures (RSA, ECDSA, Ed25519) are not supported: this condition on
 
 ### Where a signature secret may be sent
 
-The ticket never sends it: the verifier reads the signature secret on the server, so its **Destinations** do not restrict what the ticket calls. Each call a ticket makes is held only to the Destinations of the Secret Key that call carries itself, named by a `req` action's `secretName`. See [Sending a Secret Key](/tickets/actions.md#sending-a-secret-key).
+The ticket never sends it: the verifier reads the signature secret on the server, so its **Destinations** do not restrict what the ticket calls. Each call a ticket makes is held only to the Destinations of the Secret Key that call carries itself, named by a `request` action's `secretName`. See [Sending a Secret Key](/tickets/actions.md#sending-a-secret-key).
 
 The signing secret is still a [Secret Key](/api-bridge/client-secret-request.md#registering-secret-keys) like any other: `forwardRequest()` can send it to its Destinations, and to any URL when it has none, so anyone who can call `forwardRequest()` with it could learn it and forge events. Give it a Destination that receives nothing, such as `https://never.invalid`. The signature check does not read Destinations, so the ticket still verifies.
 
@@ -492,7 +492,7 @@ Because the first matching row of a key wins, and a row that does not match capt
 
 `basic` captures `GROUP` = `2`, and `pro` or `team` capture `3`. The last row is the catch-all: every other plan, and a body without one, captures `1`, so this key never fails the ticket (only a `plan` that is `null` would). Leave the catch-all out, and a plan you did not list fails the ticket with `CONDITION_FAILED` and `keys: ["plan"]`.
 
-An action reads the result as `${placeholder[GROUP]}`, for instance `{ "act": "acsg", "exe": { "group": "${placeholder[GROUP]}", "user_id": "${placeholder[BUYER]}" } }`. The replacement also rewrites `plan` in the request, so `${body[plan]}` reads the number as well.
+An action reads the result as `${placeholder[GROUP]}`, for instance `{ "act": "set_access_group", "exe": { "group": "${placeholder[GROUP]}", "user_id": "${placeholder[BUYER]}" } }`. The replacement also rewrites `plan` in the request, so `${body[plan]}` reads the number as well.
 
 ## User
 
@@ -548,7 +548,7 @@ The id is a literal, never templated: a `${...}` written there is plain text, no
 
 | `type` | the ticket runs | also needs |
 |---|---|---|
-| `record_created` | once for each record created in the table, however it was created: by [`postRecord()`](/api-reference/database/README.md#postrecord) in your app, by another ticket's `pstr`, or by an AI agent through the MCP server. Updating or deleting a record runs nothing | `table`: the table's name, written out as the app writes it in `postRecord()`. Never a reference |
+| `record_created` | once for each record created in the table, however it was created: by [`postRecord()`](/api-reference/database/README.md#postrecord) in your app, by another ticket's `post_record`, or by an AI agent through the MCP server. Updating or deleting a record runs nothing | `table`: the table's name, written out as the app writes it in `postRecord()`. Never a reference |
 | `user_created` | once for each new account of the project, when it first appears among the project's users: at the account's **first login**, or when an admin creates it. An account that signed up and has not logged in yet has not run it. Anonymous accounts run it too | nothing: `table` is refused |
 | `email_received` | once for each e-mail that comes to your project's email alias, `<alias>@mail.skapi.com`. See [An e-mail to your project](#an-e-mail-to-your-project) | the project's email alias. Nothing in the condition: `table` is refused |
 
@@ -625,7 +625,7 @@ On the dashboard, pick the event in **Runs on**, in the **Ticket** section: **A 
 | a record whose data is over 32 KB, which Skapi keeps as a file ([Large Record Data](/database/create.md#large-record-data)) | `null` | `data_offloaded: true` |
 | a record whose data could not travel with the event, when it could not be read again | `null` | `data_omitted: true` |
 
-A `body` row on `data[...]` does not match such a record, so the ticket does not run for it. To run anyway, leave `data` out of the rows and read the record afterwards with a [`getr`](/tickets/actions.md#getr-read-records) (`"record_id": "${body[record_id]}"`, and `"user_id": "${body[user_id]}"` for a private one). Data the app [encrypted](/database/encryption.md) is unreadable to a ticket in every case.
+A `body` row on `data[...]` does not match such a record, so the ticket does not run for it. To run anyway, leave `data` out of the rows and read the record afterwards with a [`get_records`](/tickets/actions.md#getr-read-records) (`"record_id": "${body[record_id]}"`, and `"user_id": "${body[user_id]}"` for a private one). Data the app [encrypted](/database/encryption.md) is unreadable to a ticket in every case.
 
 **The user.** `${body}` of a `user_created` run always has these nine keys:
 
@@ -645,7 +645,7 @@ A `body` row on `data[...]` does not match such a record, so the ticket does not
 
 `email` and `name` are `""` when the account has none. `anonymous` is `true` for an [anonymous account](/authentication/anonymous-login.md), so a `body` row `anonymous` `=` `false` keeps those out.
 
-**`${user}` and `user` rows** read the same attributes a signed-in call gives them ([User](#user)): for a record, the account that uploaded it; for a user event, the new user. A record the project owner uploaded (from the dashboard, the MCP server, or a `pstr` without `user_id`) has no such user: a `user` row never matches it, so the ticket does not run for that record, and `${user[...]}` in an action fails with `AUTH_REQUIRED`. Actions that default to "the signed-in caller" (`acsg`, `acsr`) take this user.
+**`${user}` and `user` rows** read the same attributes a signed-in call gives them ([User](#user)): for a record, the account that uploaded it; for a user event, the new user. A record the project owner uploaded (from the dashboard, the MCP server, or a `post_record` without `user_id`) has no such user: a `user` row never matches it, so the ticket does not run for that record, and `${user[...]}` in an action fails with `AUTH_REQUIRED`. Actions that default to "the signed-in caller" (`set_access_group`, `grant_record_access`) take this user.
 
 ### What registration refuses next to an event
 
@@ -658,9 +658,9 @@ There is no request, so the parts that read one are refused when they hold a val
 
 A ticket that runs on `record_created` must never create a record itself, or it could start itself again, directly or through another ticket. So three things are refused in its actions, at any depth, Then chains and error chains included:
 
-- a `pstr`: `"actions[0]": a Post record (pstr) is not allowed in a ticket that runs on record_created: the record it posts could start the ticket again.`
-- a `req` to a ticket URL of the same project (`/tp/`, `/tg/`, `/tpa/` and the long forms), even after a Respond: `"actions[0].exe.url" calls a ticket of this project, which is not allowed in a ticket that runs on record_created: the called ticket could post a record that starts this one again.` A URL that only turns out to be one when its references are filled in fails the action when it runs, with `REQUEST_FAILED`.
-- a `req` whose scheme or host is a reference: `"actions[0].exe.url": in a ticket that runs on record_created the URL host must be written out: no placeholder in the scheme or host.`
+- a `post_record`: `"actions[0]": a Post record (pstr) is not allowed in a ticket that runs on record_created: the record it posts could start the ticket again.`
+- a `request` to a ticket URL of the same project (`/tp/`, `/tg/`, `/tpa/` and the long forms), even after a Respond: `"actions[0].exe.url" calls a ticket of this project, which is not allowed in a ticket that runs on record_created: the called ticket could post a record that starts this one again.` A URL that only turns out to be one when its references are filled in fails the action when it runs, with `REQUEST_FAILED`.
+- a `request` whose scheme or host is a reference: `"actions[0].exe.url": in a ticket that runs on record_created the URL host must be written out: no placeholder in the scheme or host.`
 
 A `user_created` ticket may do all three: a record cannot create a user, so the chain ends.
 
@@ -731,7 +731,7 @@ Reading a name that was never captured raises `PLACEHOLDER_MISSING` with `detail
 An action can read the request itself with `${body[...]}`, so a placeholder is for three things:
 
 - a value a row **chose or rewrote**, such as the result of a [lookup table](#lookup-tables);
-- a value from a `req` action's **response** that an action outside that `req` needs: `${response}` exists only in the `req`'s own nested actions, while the pool is shared by the whole consumption;
+- a value from a `request` action's **response** that an action outside that `request` needs: `${response}` exists only in the `request`'s own nested actions, while the pool is shared by the whole consumption;
 - **readability**: `${placeholder[BUYER]}` says more than `${body[payment][metadata][user_id]}` when the same value is used in several actions.
 
 At the end of a consumption the pool is written to the log row, so the Log tab shows what was captured.
@@ -754,12 +754,12 @@ On the dashboard you rarely type one yourself: the **`${ }`** button next to an 
 | `${user}`, `${user[key]}` | the consumer's attributes, the ones [`user` rows](#user) read. `consumeTicket()` with `auth: true` only |
 | `${ip}`, `${user_agent}`, `${method}` | the caller's IP address, its user agent, and the HTTP method |
 | `${record_access}` | the record id the condition's [`record_access`](#record-access) names. `consumeTicket()` with `auth: true` only |
-| `${response}`, `${response[key]}` | the answer of the enclosing action: the record a `pstr` posted, the records a `getr` read (`${response[list][0][record_id]}`), the response of a `req` (`${response[status]}`, `${response[headers][content-type]}`, `${response[body][key]}`), the converted value of a [`conv`](/tickets/actions.md#conv-convert-a-value), the SUCCESS text of a grant or a send. Only in that action's Then chain (`actions`). See [Then on every action](/tickets/actions.md#then-on-every-action) |
+| `${response}`, `${response[key]}` | the answer of the enclosing action: the record a `post_record` posted, the records a `get_records` read (`${response[list][0][record_id]}`), the response of a `request` (`${response[status]}`, `${response[headers][content-type]}`, `${response[body][key]}`), the converted value of a [`convert`](/tickets/actions.md#conv-convert-a-value), the SUCCESS text of a grant or a send. Only in that action's Then chain (`actions`). See [Then on every action](/tickets/actions.md#then-on-every-action) |
 | `${error}`, `${error[key]}` | in an `err` chain, the failure it handles: `code`, `message`, `detail`, `action`, `path`. See [Error chains](/tickets/actions.md#error-chains-with-error) |
 | `${ticket}`, `${ticket[key]}` | this consumption: `id`, `service`, `owner`, `consume_id`, `timestamp` and `hash`. `timestamp` is the time the call arrived, in milliseconds; in a run that goes on later (after a Respond, or after waiting in line) it is still that call's time, not the time the run started. `${ticket[now]}` is the time the value is filled in, in milliseconds: when the action that reads it runs, so in a run that goes on later it is that run's own time |
-| `${CLIENT_SECRET}` | reserved: the value of a Secret Key, only in the `headers`, `data` and `params` values of a `req` action that names a `secretName`. See [Sending a Secret Key](/tickets/actions.md#sending-a-secret-key) |
+| `${CLIENT_SECRET}` | reserved: the value of a Secret Key, only in the `headers`, `data` and `params` values of a `request` action that names a `secretName`. See [Sending a Secret Key](/tickets/actions.md#sending-a-secret-key) |
 
-`${body}` is always the request the ticket received, at every depth: in a `req` action's nested actions and in `err` chains as well. The answer of a `req` is `${response}`.
+`${body}` is always the request the ticket received, at every depth: in a `request` action's nested actions and in `err` chains as well. The answer of a `request` is `${response}`.
 
 The root always comes first. A body with a `data` key of its own, as many webhook events have (`{ "data": { "object": { "id": "evt_1" } } }`), reads as `${body[data][object][id]}`: `body` is the root, `data` is the body's own key.
 

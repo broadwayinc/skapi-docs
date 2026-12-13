@@ -110,9 +110,9 @@ By then the call has passed every check and the whole condition, and it counts: 
 
 Each run that waited counts as one of the plan's [queued ticket runs](/introduction/plans.md#queued-ticket-runs) for the month, like a run a Respond leaves for later. On Trial and Standard a call that would join the line past the month's figure is refused with `QUOTA_EXCEEDED` (`detail.field` is `"tkq"`) instead of waiting.
 
-**Refuse.** When every slot is taken, a call fails with `TICKET_BUSY`, HTTP `429` (or `200` with **Always 200**), and none of its actions run: nothing is consumed. The error's `detail` carries `concurrency`, `running` (consumptions in flight), `waiting` (calls in the line) and `self_calling`. Unlike the other refusals made before a chain runs, it is written to the Log tab as a failed row, so you can see the limit at work. A `req` from another ticket that gets it does not try again, whatever its `retry` says.
+**Refuse.** When every slot is taken, a call fails with `TICKET_BUSY`, HTTP `429` (or `200` with **Always 200**), and none of its actions run: nothing is consumed. The error's `detail` carries `concurrency`, `running` (consumptions in flight), `waiting` (calls in the line) and `self_calling`. Unlike the other refusals made before a chain runs, it is written to the Log tab as a failed row, so you can see the limit at work. A `request` from another ticket that gets it does not try again, whatever its `retry` says.
 
-**A ticket that calls itself keeps its line to itself.** A ticket whose actions hold, at any depth, a `req` to its own endpoint is a **self-calling** ticket, the shape of one that keeps itself going: it answers, waits, does its work and calls its own URL for the next round. For such a ticket the line is only for its own next round. While it is full, any other call is refused with `TICKET_BUSY`, under Wait in line as under Refuse, and the message says why. So a bot started by opening its GET link once cannot be started a second time by opening the link again while it runs: the second click is told the ticket is busy, and a second copy of the loop is never born. When full has no effect on such a ticket: its own next round always waits and everyone else is always refused, so all a self-calling ticket needs is Concurrency `1`.
+**A ticket that calls itself keeps its line to itself.** A ticket whose actions hold, at any depth, a `request` to its own endpoint is a **self-calling** ticket, the shape of one that keeps itself going: it answers, waits, does its work and calls its own URL for the next round. For such a ticket the line is only for its own next round. While it is full, any other call is refused with `TICKET_BUSY`, under Wait in line as under Refuse, and the message says why. So a bot started by opening its GET link once cannot be started a second time by opening the link again while it runs: the second click is told the ticket is busy, and a second copy of the loop is never born. When full has no effect on such a ticket: its own next round always waits and everyone else is always refused, so all a self-calling ticket needs is Concurrency `1`.
 
 **Closed loops: Concurrency `1` and a self-calling ticket.** To put it plainly: while a self-calling ticket with Concurrency `1` is running, any other request to it is answered with `TICKET_BUSY`, whether When full is Wait in line or Refuse; the setting has no effect on a self-calling ticket, whose own next round always waits. So for a closed-loop recursive task, a job that must keep running on its own and must exist exactly once, Concurrency `1` on a self-calling ticket is the way to go: one copy, started by one call, refusing every other start until you switch it off.
 
@@ -127,14 +127,14 @@ A ticket that posts something once a day, started by one click:
   "condition": { "method": "GET" },
   "concurrency": 1,
   "actions": [
-    { "act": "resp", "exe": { "status": 200, "body": { "ok": true }, "resume": "1d" } },
-    { "act": "pstr", "exe": { "table": { "name": "daily", "access_group": "public" }, "data": { "at": "${ticket[timestamp]}" } } },
-    { "act": "req", "exe": { "method": "GET", "url": "https://eu73.skapi.dev/tg/eu73kXm2PqA9vLb4Hs2d/daily-post" } }
+    { "act": "respond", "exe": { "status": 200, "body": { "ok": true }, "resume": "1d" } },
+    { "act": "post_record", "exe": { "table": { "name": "daily", "access_group": "public" }, "data": { "at": "${ticket[timestamp]}" } } },
+    { "act": "request", "exe": { "method": "GET", "url": "https://eu73.skapi.dev/tg/eu73kXm2PqA9vLb4Hs2d/daily-post" } }
   ]
 }
 ```
 
-Open the GET endpoint once in a browser: the Respond answers `{ "ok": true }` and the rest waits a day, holding the ticket's one slot. A day later the record is posted and the `req` calls the ticket's own URL; that call finds the slot still taken by the round that is making it, waits in the line, and starts the moment the round is over, holding the slot for the next day. Open the link again meanwhile and you get `TICKET_BUSY`. To stop the bot, switch the ticket off: the round that was waiting is skipped and logged with `skipped: disabled` (see [Disabling a ticket](#disabling-a-ticket)). Between the Respond and the self-call the chain can do anything an action can: fetch or generate what it posts with a `req` to an API and your [Secret Key](/tickets/actions.md#sending-a-secret-key), post a record, send an e-mail. The self-call need not be the last action: placed right after the Respond it waits in the line the same way, and the next round is then queued even when a later action of this round fails.
+Open the GET endpoint once in a browser: the Respond answers `{ "ok": true }` and the rest waits a day, holding the ticket's one slot. A day later the record is posted and the `request` calls the ticket's own URL; that call finds the slot still taken by the round that is making it, waits in the line, and starts the moment the round is over, holding the slot for the next day. Open the link again meanwhile and you get `TICKET_BUSY`. To stop the bot, switch the ticket off: the round that was waiting is skipped and logged with `skipped: disabled` (see [Disabling a ticket](#disabling-a-ticket)). Between the Respond and the self-call the chain can do anything an action can: fetch or generate what it posts with a `request` to an API and your [Secret Key](/tickets/actions.md#sending-a-secret-key), post a record, send an e-mail. The self-call need not be the last action: placed right after the Respond it waits in the line the same way, and the next round is then queued even when a later action of this round fails.
 
 `"1d"` is 24 hours, not a calendar day, and a ticket has no time zone: a daily round moves by an hour on the clock when the clocks change. `${ticket[timestamp]}` is the time the call that started the round arrived, so `at` in this record is a day older than the post; the record's own `uploaded` is when it was posted.
 
@@ -201,17 +201,17 @@ type Matcher = {
 };
 
 type Action =
-  | { act: "pstr"; exe: PostRecord; err?: Action[]; retry?: boolean } // post a record
-  | { act: "getr"; exe: GetRecords; err?: Action[]; retry?: boolean } // read records
-  | { act: "acsg"; exe: { group: number | "admin"; user_id?: string } & Then; err?: Action[]; retry?: boolean } // set the access group of a user
-  | { act: "acsr"; exe: { record_id: string; user_id?: string | string[] } & Then; err?: Action[]; retry?: boolean } // grant private access to a record
-  | { act: "req"; exe: HttpRequest; err?: Action[]; retry?: boolean } // send an HTTP request and run a nested chain on its response
-  | { act: "mail"; exe: { template: string; to?: string; user_id?: string; placeholders?: { [name: string]: string | number | boolean } } & Then; err?: Action[]; retry?: boolean } // send a custom e-mail to an address (to) or to a user (user_id): exactly one of the two
-  | { act: "nlsd"; exe: { group: "public" | "authorized" | number | string; newsletter: string } & Then; err?: Action[]; retry?: boolean } // send a stored newsletter
-  | { act: "push"; exe: { user_id: string | string[]; title: string; body: string } & Then; err?: Action[]; retry?: boolean } // send a push notification to users
-  | { act: "conv"; exe: { value: any; to: "base64" | "base64url" | "text_from_base64" | "text_from_base64url" | "value_from_json" | "json_text" } & Then; err?: Action[] } // convert a value to or from base64 or JSON text
-  | { act: "resp"; exe: Respond; err?: Action[] }    // answer the caller now, then stop or go on later
-  | { act: "cond"; exe: CheckAnswer; err?: Action[] }; // a check on the enclosing action's answer, inside a Then chain only
+  | { act: "post_record" | "pstr"; exe: PostRecord; err?: Action[]; retry?: boolean } // post a record
+  | { act: "get_records" | "getr"; exe: GetRecords; err?: Action[]; retry?: boolean } // read records
+  | { act: "set_access_group" | "acsg"; exe: { group: number | "admin"; user_id?: string } & Then; err?: Action[]; retry?: boolean } // set the access group of a user
+  | { act: "grant_record_access" | "acsr"; exe: { record_id: string; user_id?: string | string[] } & Then; err?: Action[]; retry?: boolean } // grant private access to a record
+  | { act: "request" | "req"; exe: HttpRequest; err?: Action[]; retry?: boolean } // send an HTTP request and run a nested chain on its response
+  | { act: "send_email" | "mail"; exe: { template: string; to?: string; user_id?: string; placeholders?: { [name: string]: string | number | boolean } } & Then; err?: Action[]; retry?: boolean } // send a custom e-mail to an address (to) or to a user (user_id): exactly one of the two
+  | { act: "send_newsletter" | "nlsd"; exe: { group: "public" | "authorized" | number | string; newsletter: string } & Then; err?: Action[]; retry?: boolean } // send a stored newsletter
+  | { act: "send_notification" | "push"; exe: { user_id: string | string[]; title: string; body: string } & Then; err?: Action[]; retry?: boolean } // send a push notification to users
+  | { act: "convert" | "conv"; exe: { value: any; to: "base64" | "base64url" | "text_from_base64" | "text_from_base64url" | "value_from_json" | "json_text" } & Then; err?: Action[] } // convert a value to or from base64 or JSON text
+  | { act: "respond" | "resp"; exe: Respond; err?: Action[] }    // answer the caller now, then stop or go on later
+  | { act: "check_answer" | "cond"; exe: CheckAnswer; err?: Action[] }; // a check on the enclosing action's answer, inside a Then chain only
 
 type Then = {
   actions?: Action[];                // the Then chain, reading the answer as ${response}; a Check answer in it checks the answer
@@ -279,7 +279,9 @@ type HttpRequest = {
 };
 ```
 
-Every string in `exe` may hold references such as `${body[order][id]}` (a Check answer's parts are literal); see [Conditions](/tickets/conditions.md) and [Actions](/tickets/actions.md) for what each part does. Paste a document of this shape, click **Apply**, and the builder fills in from it. **Apply** refuses a document that leaves out a required parameter and names it: `actions` (write `[]` for a ticket with no actions) and the `access_group` of every `pstr` table, as in `"table": { "name": "orders", "access_group": "public" }`.
+An action's `act` is its readable name, such as `post_record`, or its short code, such as `pstr`. Both spellings are accepted, also mixed in one ticket, and a ticket saved with short codes keeps working. The stored ticket keeps the short codes, and the dashboard and the MCP server show the readable names. Only the dashboard and the MCP server accept the readable names: [`getTickets()`](/api-reference/tickets/README.md#gettickets), the log and an error body give back the short codes. The names and codes are listed in [Actions](/tickets/actions.md).
+
+Every string in `exe` may hold references such as `${body[order][id]}` (a Check answer's parts are literal); see [Conditions](/tickets/conditions.md) and [Actions](/tickets/actions.md) for what each part does. Paste a document of this shape, click **Apply**, and the builder fills in from it. **Apply** refuses a document that leaves out a required parameter and names it: `actions` (write `[]` for a ticket with no actions) and the `access_group` of every `post_record` table, as in `"table": { "name": "orders", "access_group": "public" }`.
 
 JSON mode is the quickest way to register a ticket from an example on these pages, or to copy a ticket from one project to another: switch the toggle on, paste the document, **Apply**, then **Register** or **Update**. The toggle refuses to switch while a field holds something the ticket cannot be saved with, and marks that field, so fix it first. Switching back to the builder with edits you have not applied asks whether to discard them.
 
@@ -346,7 +348,7 @@ console.log(unlocked);
 
 ### `auth: true` is the switch for everything about the user
 
-`auth: true` is the one way a call carries a user, so it is the way to use **Limit per user**, the **User** condition rows and the **Record access** condition. Without it the call carries no user, whoever is logged in on the page, and those three never apply: the per-user limit is not counted, and a `user` row or a `record_access` condition fails the call with `AUTH_REQUIRED`. The same goes for `${user}` in an action, and for an `acsg` or `acsr` action with no `user_id`, whose target is the consumer.
+`auth: true` is the one way a call carries a user, so it is the way to use **Limit per user**, the **User** condition rows and the **Record access** condition. Without it the call carries no user, whoever is logged in on the page, and those three never apply: the per-user limit is not counted, and a `user` row or a `record_access` condition fails the call with `AUTH_REQUIRED`. The same goes for `${user}` in an action, and for a `set_access_group` or `grant_record_access` action with no `user_id`, whose target is the consumer.
 
 ### What `consumeTicket()` sends
 
@@ -423,7 +425,7 @@ A ticket whose condition holds [`event`](/tickets/conditions.md#event) is starte
   },
   "actions": [
     {
-      "act": "req",
+      "act": "request",
       "exe": {
         "url": "https://warehouse.example.com/orders",
         "method": "POST",

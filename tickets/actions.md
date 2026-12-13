@@ -4,7 +4,7 @@ Actions are what a ticket does once its condition passes. A ticket holds an orde
 
 ```ts
 Action = {
-  act: "acsg" | "acsr" | "pstr" | "getr" | "req" | "mail" | "nlsd" | "push" | "conv" | "resp" | "cond",
+  act: "set_access_group" | "grant_record_access" | "post_record" | "get_records" | "request" | "send_email" | "send_newsletter" | "send_notification" | "convert" | "respond" | "check_answer", // or the short code
   exe: { ... },            // parameters, templated
   err?: Action[],          // error chain
   retry?: boolean          // try again on a failure (every action but conv, resp and cond)
@@ -13,19 +13,21 @@ Action = {
 
 There are eleven actions:
 
-| `act` | does | answers |
-|---|---|---|
-| `acsg` | set the access group of a user | the SUCCESS text of the grant |
-| `acsr` | grant private access to a record | the SUCCESS text of the grant |
-| `pstr` | post a record | the record |
-| `getr` | read records | the records: `list`, `endOfList`, `startKey` |
-| `req` | send an HTTP request | the response: `status`, `headers`, `body` |
-| `mail` | send a custom e-mail to one address or one user | the SUCCESS text of the send |
-| `nlsd` | send a stored newsletter to a group | the SUCCESS text of the send |
-| `push` | send a push notification to users | the SUCCESS text of the send |
-| `conv` | convert a value to or from base64 or JSON text | the converted value |
-| `resp` | answer the caller now, then stop or go on later | |
-| `cond` | Check answer: rows on the enclosing action's answer | |
+| `act` | short code | does | answers |
+|---|---|---|---|
+| `set_access_group` | `acsg` | set the access group of a user | the SUCCESS text of the grant |
+| `grant_record_access` | `acsr` | grant private access to a record | the SUCCESS text of the grant |
+| `post_record` | `pstr` | post a record | the record |
+| `get_records` | `getr` | read records | the records: `list`, `endOfList`, `startKey` |
+| `request` | `req` | send an HTTP request | the response: `status`, `headers`, `body` |
+| `send_email` | `mail` | send a custom e-mail to one address or one user | the SUCCESS text of the send |
+| `send_newsletter` | `nlsd` | send a stored newsletter to a group | the SUCCESS text of the send |
+| `send_notification` | `push` | send a push notification to users | the SUCCESS text of the send |
+| `convert` | `conv` | convert a value to or from base64 or JSON text | the converted value |
+| `respond` | `resp` | answer the caller now, then stop or go on later | |
+| `check_answer` | `cond` | Check answer: rows on the enclosing action's answer | |
+
+`act` takes the readable name or the short code: both spellings are accepted, also mixed in one ticket, and a ticket saved with short codes keeps working. The stored ticket keeps the short code, and the dashboard and the MCP server show the readable name. Only the dashboard and the MCP server accept the readable names: anything that talks to the backend directly reads and writes the short codes, and [`getTickets()`](/api-reference/tickets/README.md#gettickets), the [log](/tickets/errors.md#the-log-row) and the `action.act` of an [error body](/tickets/errors.md#the-error-body) give back the short code.
 
 Every action that answers something can run a **Then chain** on that answer, and a Check answer placed in it checks the answer; see [Then on every action](#then-on-every-action).
 
@@ -37,9 +39,9 @@ The **Actions** section of a ticket is the chain as cards, one per action, in th
 
 *The first action of a payment webhook's chain. It posts the order; in its Then chain a Check answer reads the record posted and captures its id, and a Set access group lifts the buyer's access group.*
 
-- The select at the top of a card picks the action: **Post record** (`pstr`), **Read records** (`getr`), **HTTP request** (`req`), **Set access group** (`acsg`), **Grant record access** (`acsr`), **Send e-mail** (`mail`), **Send newsletter** (`nlsd`), **Send notification** (`push`), **Convert** (`conv`), **Respond** (`resp`) or **Check answer** (`cond`). The arrows reorder cards, the cross removes one, and **+ Add action** appends one. The label on the card, such as `actions[0]`, is the path the log and the error body use for it.
+- The select at the top of a card picks the action: **Post record** (`post_record`), **Read records** (`get_records`), **HTTP request** (`request`), **Set access group** (`set_access_group`), **Grant record access** (`grant_record_access`), **Send e-mail** (`send_email`), **Send newsletter** (`send_newsletter`), **Send notification** (`send_notification`), **Convert** (`convert`), **Respond** (`respond`) or **Check answer** (`check_answer`). The arrows reorder cards, the cross removes one, and **+ Add action** appends one. The label on the card, such as `actions[0]`, is the path the log and the error body use for it.
 - Each field is one key of `exe`. The **${ }** button next to a field writes a reference for you, and **[Show every reference]** at the top of the section lists every root and what it reads.
-- **[Show advanced (JSON)]** holds the keys a card groups together, such as a `pstr`'s reference, readonly, source and subscription. **[Show other fields (JSON)]** holds keys the card has no control for; they are merged into the action on save.
+- **[Show advanced (JSON)]** holds the keys a card groups together, such as a `post_record`'s reference, readonly, source and subscription. **[Show other fields (JSON)]** holds keys the card has no control for; they are merged into the action on save.
 - **[Show then]** on every card but a Respond's and a Check answer's holds the card's Then chain, which reads the answer as `${response[...]}`. To check the answer, add a **Check answer** card inside it: one list of **Answer** rows, keys paths in the answer.
 - **Retry** on the cards of the actions that can be tried again (all but Convert, Respond and Check answer) is `retry: true`: the action is tried again on a failure.
 - **[Show on error]** opens the card's error chain, labelled **On error** with its level. It is a chain like any other, and its cards read the failure as `${error[...]}`.
@@ -47,9 +49,9 @@ The **Actions** section of a ticket is the chain as cards, one per action, in th
 
 ## How a Chain Runs
 
-A chain runs when its ticket is consumed, or, on a ticket with an [`event`](/tickets/conditions.md#event), a moment after each event that passes the condition. Everything on this page applies to both. In an event run `${body}` is the record or the user the event is about instead of a request body, nobody waits for an answer, so a Respond is only useful for its [`resume`](#after-the-answer-resume), and a ticket that runs when a record is created may not hold a `pstr` ([What registration refuses](/tickets/conditions.md#what-registration-refuses-next-to-an-event)).
+A chain runs when its ticket is consumed, or, on a ticket with an [`event`](/tickets/conditions.md#event), a moment after each event that passes the condition. Everything on this page applies to both. In an event run `${body}` is the record or the user the event is about instead of a request body, nobody waits for an answer, so a Respond is only useful for its [`resume`](#after-the-answer-resume), and a ticket that runs when a record is created may not hold a `post_record` ([What registration refuses](/tickets/conditions.md#what-registration-refuses-next-to-an-event)).
 
-Actions run in order. Each action but `resp` and `cond` produces an **answer**, read inside that action's own Then chain as `${response}` and `${response[...]}`, or captured into a placeholder by a Check answer placed there ([Then on every action](#then-on-every-action)). When the chain ends, the consumer is answered the receipt, unless a [Respond](#resp-answer-the-caller) action answered earlier.
+Actions run in order. Each action but `respond` and `check_answer` produces an **answer**, read inside that action's own Then chain as `${response}` and `${response[...]}`, or captured into a placeholder by a Check answer placed there ([Then on every action](#then-on-every-action)). When the chain ends, the consumer is answered the receipt, unless a [Respond](#resp-answer-the-caller) action answered earlier.
 
 When an action raises, its `err` chain runs (with `${error[...]}` set, and `${body}` still the request the ticket received), and then the whole consumption **stops** and that error is answered. An `err` action that itself raises runs its own `err` chain and stops the error chain; the error originally reported is unchanged. Nothing is rolled back; an action with `retry` is [tried again](#retrying-an-action) first.
 
@@ -58,7 +60,7 @@ On a failure the count is not consumed, the per-user counter is not incremented,
 :::warning No rollback
 There is no rollback. When the second action fails, the record the first one posted stays posted, and the sender may retry the whole request. Make every ticket safe to repeat:
 
-- Give a `pstr` action a `unique_id` built from something unique in the request, such as `order-${body[payment][id]}`. A unique ID belongs to one record at a time: when the request comes again, that post is **refused** with `Unique ID "order-pay_a1B2c3" is already taken.` and the chain stops there. The record is not updated and no second one is made. Where the post sits in the chain decides what a repeated request does; see [A record posted once](#a-record-posted-once).
+- Give a `post_record` action a `unique_id` built from something unique in the request, such as `order-${body[payment][id]}`. A unique ID belongs to one record at a time: when the request comes again, that post is **refused** with `Unique ID "order-pay_a1B2c3" is already taken.` and the chain stops there. The record is not updated and no second one is made. Where the post sits in the chain decides what a repeated request does; see [A record posted once](#a-record-posted-once).
 - Turn on `return200` for webhooks that retry on non-2xx answers, so a consumption that was refused on purpose (an event type you do not handle, say, or a repeat stopped at the post) is not retried for days.
 :::
 
@@ -66,8 +68,8 @@ There is no rollback. When the second action fails, the record the first one pos
 
 - At most **50 actions** in the whole tree of a ticket, error chains and nested chains included, nested at most **8** deep. The dashboard enforces both while you edit.
 - The whole consumption must finish within **25 seconds** of the request. Before each action and each HTTP call the engine checks what is left; when the budget is gone, the consumption fails with `TIMEOUT` for the action about to run, that action's `err` chain is skipped, and the failure is logged.
-- Each HTTP call of a `req` action has a **10 second** timeout, answered as `REQUEST_FAILED` with `reason: "timeout"`.
-- A `req` that calls a ticket waits until that ticket answers: at the end of its run, or at a Respond. Past the 10 seconds the calling action fails with `REQUEST_FAILED` and `reason: "timeout"`, while the called ticket keeps running.
+- Each HTTP call of a `request` action has a **10 second** timeout, answered as `REQUEST_FAILED` with `reason: "timeout"`.
+- A `request` that calls a ticket waits until that ticket answers: at the end of its run, or at a Respond. Past the 10 seconds the calling action fails with `REQUEST_FAILED` and `reason: "timeout"`, while the called ticket keeps running.
 
 ## What is Templated
 
@@ -75,20 +77,20 @@ An action's parameters are templated right before it runs, by the rules in [Temp
 
 | action | templated keys |
 |---|---|
-| `req` | `url`, `headers`, `data`, `params` |
-| `acsg`, `acsr`, `pstr`, `getr` | every key of `exe` but `condition` and `actions` |
-| `mail` | `to`, `user_id`, `placeholders`, `in_reply_to`, `references` |
-| `push` | `user_id`, `title`, `body` |
-| `conv` | `value`; `to` is written out |
-| `resp` | `status`, `body`, `resume` |
-| `nlsd` | nothing: the group and the newsletter ID are written out |
-| `cond` | nothing: its parts are rows, compared as written |
+| `request` | `url`, `headers`, `data`, `params` |
+| `set_access_group`, `grant_record_access`, `post_record`, `get_records` | every key of `exe` but `condition` and `actions` |
+| `send_email` | `to`, `user_id`, `placeholders`, `in_reply_to`, `references` |
+| `send_notification` | `user_id`, `title`, `body` |
+| `convert` | `value`; `to` is written out |
+| `respond` | `status`, `body`, `resume` |
+| `send_newsletter` | nothing: the group and the newsletter ID are written out |
+| `check_answer` | nothing: its parts are rows, compared as written |
 
-A `req` action's `method` is one of the [seven methods](#req-http-request-with-its-own-condition-and-chain) and `secretName` is the literal name of a Secret Key; neither holds a reference. The `actions` of a Then chain are templated when each of them runs, where `${response}` reads the answer, and the rows of a Check answer are literal wherever it sits. Two things apply to a `req` only: a value interpolated into its `url` is [percent-encoded](#url-and-address-rules), and `${CLIENT_SECRET}` resolves in its `headers`, `data` and `params` values when it names a Secret Key (see [Sending a Secret Key](#sending-a-secret-key)).
+A `request` action's `method` is one of the [seven methods](#req-http-request-with-its-own-condition-and-chain) and `secretName` is the literal name of a Secret Key; neither holds a reference. The `actions` of a Then chain are templated when each of them runs, where `${response}` reads the answer, and the rows of a Check answer are literal wherever it sits. Two things apply to a `request` only: a value interpolated into its `url` is [percent-encoded](#url-and-address-rules), and `${CLIENT_SECRET}` resolves in its `headers`, `data` and `params` values when it names a Secret Key (see [Sending a Secret Key](#sending-a-secret-key)).
 
 Templating only touches string **values**, never object keys. `"amount": "${body[payment][amount_total]}"` becomes the number the request carried; `"table": "orders"` stays the text `orders`.
 
-## `acsg`: set the access group of a user
+## `set_access_group` (short code `acsg`): set the access group of a user {#acsg-set-the-access-group-of-a-user}
 
 ```ts
 exe: { group: number (1..99) | "admin", user_id?: string, actions?: Action[] }   // actions: the Then chain, reading the SUCCESS text as ${response}
@@ -101,12 +103,12 @@ The same guards apply as to [`grantAccess()`](/api-reference/admin/README.md#gra
 Answers the text the grant returns, `SUCCESS: Access has been granted to the user.`, which a Then chain reads as `${response}`, and a Check answer in it with the empty key.
 
 ```json
-{ "act": "acsg", "exe": { "group": 2, "user_id": "${placeholder[BUYER]}" } }
+{ "act": "set_access_group", "exe": { "group": 2, "user_id": "${placeholder[BUYER]}" } }
 ```
 
 `group` may be a reference too, such as `${placeholder[GROUP]}` filled by a [lookup table](/tickets/conditions.md#lookup-tables).
 
-## `acsr`: grant private access to a record
+## `grant_record_access` (short code `acsr`): grant private access to a record {#acsr-grant-private-access-to-a-record}
 
 ```ts
 exe: { record_id: string, user_id?: string | string[], actions?: Action[] }   // actions: the Then chain, reading the SUCCESS text as ${response}
@@ -119,18 +121,18 @@ The grant is made on behalf of the record's uploader, so the rules of [`grantPri
 Answers the text the grant returns, such as `SUCCESS: Granted 1 user to private access of record: <record id>`.
 
 ```json
-{ "act": "acsr", "exe": { "record_id": "9x2K4mQ1pL8vB3nR6tW5yZ0cA7dF" } }
+{ "act": "grant_record_access", "exe": { "record_id": "9x2K4mQ1pL8vB3nR6tW5yZ0cA7dF" } }
 ```
 
-## `pstr`: post a record
+## `post_record` (short code `pstr`): post a record {#pstr-post-a-record}
 
-Posts one record to the project's database, the way [`postRecord()`](/api-reference/database/README.md#postrecord) does from the SDK: the same keys, limits and errors. Two keys are the ticket's own: `user_id`, which decides who posts the record ([Who posts the record](#who-posts-the-record)), and `actions`, the Then chain every action has ([Then on every action](#then-on-every-action)). The full type is the `pstr` member of [`TicketAction`](/api-reference/tickets/README.md#ticketaction).
+Posts one record to the project's database, the way [`postRecord()`](/api-reference/database/README.md#postrecord) does from the SDK: the same keys, limits and errors. Two keys are the ticket's own: `user_id`, which decides who posts the record ([Who posts the record](#who-posts-the-record)), and `actions`, the Then chain every action has ([Then on every action](#then-on-every-action)). The full type is the `post_record` member of [`TicketAction`](/api-reference/tickets/README.md#ticketaction).
 
-A ticket that runs when a record is created (`"event": { "type": "record_created", ... }`) cannot hold a `pstr`, at any depth: the record it posts could start the ticket again. See [What registration refuses next to an event](/tickets/conditions.md#what-registration-refuses-next-to-an-event).
+A ticket that runs when a record is created (`"event": { "type": "record_created", ... }`) cannot hold a `post_record`, at any depth: the record it posts could start the ticket again. See [What registration refuses next to an event](/tickets/conditions.md#what-registration-refuses-next-to-an-event).
 
 ```ts
 {
-  act: "pstr",
+  act: "post_record" | "pstr",
   exe: {
     table: {                                  // required; a plain name such as "orders" also works
       name: string;                           // required
@@ -195,7 +197,7 @@ A payment webhook saving the order as a record of the buyer, under a unique ID b
 
 ```json
 {
-  "act": "pstr",
+  "act": "post_record",
   "exe": {
     "table": {
       "name": "orders",
@@ -226,25 +228,25 @@ A `unique_id` belongs to one record at a time in a project. The first post creat
 So a `unique_id` built from the sender's own id for the event or the object, as above, keeps a request that comes again from making a second record. Once that record is deleted the ID is free again, and the same request then runs as a first one. See [Unique ID](/database/unique-id.md). What it does not do:
 
 - **It does not update the record.** To update, name the record in `record_id`, by its record ID or its unique ID. A `record_id` that no record has fails the action with code `NOT_EXISTS` and `Record "order-pay_a1B2c3" does not exists.`, so there is no single action that creates the record the first time and updates it after.
-- **It does not let the chain go on.** The refusal is a failure like any other: the `err` chain of the `pstr` runs and [the consumption stops](#how-a-chain-runs). An `err` chain cannot hand the run back to the chain it came from. `retry` does not change it either: the post is tried again and refused on every try.
+- **It does not let the chain go on.** The refusal is a failure like any other: the `err` chain of the `post_record` runs and [the consumption stops](#how-a-chain-runs). An `err` chain cannot hand the run back to the chain it came from. `retry` does not change it either: the post is tried again and refused on every try.
 - **It does not stop two copies that run at the same moment.** The refusal is sure for a request that comes after the first post is done. When two posts with the same `unique_id` land in the same instant, both can go through and leave two records with that unique ID. A unique ID guards against a request that comes again later, not against two copies that run together.
 
 That makes the place of the post in the chain the thing to decide. A repeated request does one of three things:
 
-- **The post before the work that must happen once.** A repeat stops at the post, and nothing after it runs a second time. Put the actions that are safe to repeat before the post. An `acsg` is one only when setting that group again is always right: it sets the group on every repeat, also after you changed it by hand. A run that failed after the post is not finished by sending the request again, since the repeat stops at the post too; give those later actions an `err` chain that tells you. [A Payment Webhook](/tickets/examples.md#a-payment-webhook) is built this way.
+- **The post before the work that must happen once.** A repeat stops at the post, and nothing after it runs a second time. Put the actions that are safe to repeat before the post. A `set_access_group` is one only when setting that group again is always right: it sets the group on every repeat, also after you changed it by hand. A run that failed after the post is not finished by sending the request again, since the repeat stops at the post too; give those later actions an `err` chain that tells you. [A Payment Webhook](/tickets/examples.md#a-payment-webhook) is built this way.
 - **The post last.** A request that failed on the way has posted nothing, so sending it again runs the whole chain and finishes it. Every action before the post runs on every repeat, also when the earlier request went through, and that repeat then fails at the post. Use it when every action before the post is safe to repeat.
-- **A read first, the post last.** A [`getr`](#getr-read-records) at the top of the chain reads the table by an index that holds the same id, and a Check answer in its Then chain passes only when no record is there:
+- **A read first, the post last.** A [`get_records`](#getr-read-records) at the top of the chain reads the table by an index that holds the same id, and a Check answer in its Then chain passes only when no record is there:
 
 ```json
 {
-  "act": "getr",
+  "act": "get_records",
   "exe": {
     "table": { "name": "orders", "access_group": "admin" },
     "index": { "name": "payment", "value": "${body[payment][id]}" },
     "limit": 1,
     "actions": [
       {
-        "act": "cond",
+        "act": "check_answer",
         "exe": {
           "response": [{ "key": "list[0][record_id]", "operator": "=" }]
         }
@@ -254,7 +256,7 @@ That makes the place of the post in the chain the thing to decide. A repeated re
 }
 ```
 
-The row has an operator and no `value`, which reads "there is no first record" ([Null and undefined](/tickets/conditions.md#null-and-undefined)). The `pstr` at the end of the chain carries that same `index` and the `unique_id`. A repeat of a request that went through fails at the Check answer with `CONDITION_FAILED` before any work, and a request that failed before the post runs whole when it is sent again. Read by an index, not by `unique_id`: a `getr` by a unique ID that no record has fails the action, so the first request would stop there. The read can miss a record posted a moment before, so two copies of one request that arrive together may both pass it and both do the work, and the post at the end does not always stop the second one, as said above.
+The row has an operator and no `value`, which reads "there is no first record" ([Null and undefined](/tickets/conditions.md#null-and-undefined)). The `post_record` at the end of the chain carries that same `index` and the `unique_id`. A repeat of a request that went through fails at the Check answer with `CONDITION_FAILED` before any work, and a request that failed before the post runs whole when it is sent again. Read by an index, not by `unique_id`: a `get_records` by a unique ID that no record has fails the action, so the first request would stop there. The read can miss a record posted a moment before, so two copies of one request that arrive together may both pass it and both do the work, and the post at the end does not always stop the second one, as said above.
 
 In all three, a repeat that is stopped is a failed consumption, answered 400. A sender that retries on that answer keeps sending the request: turn on [`return200`](/tickets/conditions.md#return200-and-method), or put a [Respond](#resp-answer-the-caller) in the `err` chain of the action that stops the repeat.
 
@@ -315,15 +317,15 @@ For the example above, the Then chain reads this as `${response}`, and a Check a
 }
 ```
 
-`${response[record_id]}` is the record's id, `${response[data][amount]}` the amount it holds and `${response[table][name]}` its table; a Check answer row with the key `record_id` captures the id into a placeholder. `tags`, `reference` and `updated_by` appear when the record has them: `updated_by` is the user ID of whoever made the record's last update when that was not its uploader, for example a `pstr` that updates another user's record. `ip` carries the address only when the action posts as the record's uploader, as the project owner (no `user_id`) or as an admin in access group 99; otherwise it is an empty string, or `0.0.0.0` for a record posted by a signed-out user.
+`${response[record_id]}` is the record's id, `${response[data][amount]}` the amount it holds and `${response[table][name]}` its table; a Check answer row with the key `record_id` captures the id into a placeholder. `tags`, `reference` and `updated_by` appear when the record has them: `updated_by` is the user ID of whoever made the record's last update when that was not its uploader, for example a `post_record` that updates another user's record. `ip` carries the address only when the action posts as the record's uploader, as the project owner (no `user_id`) or as an admin in access group 99; otherwise it is an empty string, or `0.0.0.0` for a record posted by a signed-out user.
 
-## `getr`: read records
+## `get_records` (short code `getr`): read records {#getr-read-records}
 
-Reads records from the project's database, the way [`getRecords()`](/api-reference/database/README.md#getrecords) does from the SDK: the same query, the same access rules and the same errors. Two keys are the ticket's own: `user_id`, which decides who reads ([Who reads the records](#who-reads-the-records)), and `actions`, the Then chain every action has. The full type is the `getr` member of [`TicketAction`](/api-reference/tickets/README.md#ticketaction).
+Reads records from the project's database, the way [`getRecords()`](/api-reference/database/README.md#getrecords) does from the SDK: the same query, the same access rules and the same errors. Two keys are the ticket's own: `user_id`, which decides who reads ([Who reads the records](#who-reads-the-records)), and `actions`, the Then chain every action has. The full type is the `get_records` member of [`TicketAction`](/api-reference/tickets/README.md#ticketaction).
 
 ```ts
 {
-  act: "getr",
+  act: "get_records" | "getr",
   exe: {
     record_id?: string;                       // one record, by its record ID
     unique_id?: string;                       // one record, by its unique ID
@@ -353,7 +355,7 @@ Reads records from the project's database, the way [`getRecords()`](/api-referen
 
 The query is written the way `getRecords()` takes it, with the keys of its second argument (`limit`, `ascending`, `startKey`) beside the others:
 
-- **Which records.** At least one of `record_id`, `unique_id`, `table` and `reference`; registration refuses an action with none, with `"actions[0].exe" needs at least one of "record_id", "unique_id", "table" or "reference".`, and when references leave all four empty the action fails with `ACTION_FAILED` and `Nothing to read: "record_id", "unique_id", "table" and "reference" are all empty once their references are filled in.` `record_id` or `unique_id` reads one record. `record_id` also finds a record by its unique ID, so when the value comes from the request on an open endpoint, a caller who can guess a unique ID reaches that record: check more than the table in the Then chain. `table` lists a table, as `{ "name": "orders", "access_group": "admin" }` or a plain name such as `"orders"`, which is read as `{ "name": "orders" }`; unlike a `pstr`, no access group is filled in for you. `reference` lists the records that reference a record. See [Fetching Records](/database/fetch.md) and [Referencing](/database/referencing.md).
+- **Which records.** At least one of `record_id`, `unique_id`, `table` and `reference`; registration refuses an action with none, with `"actions[0].exe" needs at least one of "record_id", "unique_id", "table" or "reference".`, and when references leave all four empty the action fails with `ACTION_FAILED` and `Nothing to read: "record_id", "unique_id", "table" and "reference" are all empty once their references are filled in.` `record_id` or `unique_id` reads one record. `record_id` also finds a record by its unique ID, so when the value comes from the request on an open endpoint, a caller who can guess a unique ID reaches that record: check more than the table in the Then chain. `table` lists a table, as `{ "name": "orders", "access_group": "admin" }` or a plain name such as `"orders"`, which is read as `{ "name": "orders" }`; unlike a `post_record`, no access group is filled in for you. `reference` lists the records that reference a record. See [Fetching Records](/database/fetch.md) and [Referencing](/database/referencing.md).
 - **Narrowing a table.** `index` and `tag` work as in `getRecords()`, and both need the table's `name` and `access_group`. See [Indexing](/database/indexing.md) and [Tags](/database/tags.md).
 - **How many.** `limit`, `ascending` and `startKey`, as in [`FetchOptions`](/api-reference/data-types/README.md#fetchoptions). With an `index`, the records come in the order of the index value, lowest first; `ascending: false` reverses it.
 - **Who reads.** `user_id`, a user ID or a reference that gives one; see [Who reads the records](#who-reads-the-records).
@@ -369,7 +371,7 @@ A signed-in user asks for a download. The ticket looks for an order of that user
 
 ```json
 {
-  "act": "getr",
+  "act": "get_records",
   "exe": {
     "table": {
       "name": "orders",
@@ -382,7 +384,7 @@ A signed-in user asks for a download. The ticket looks for an order of that user
     "limit": 1,
     "actions": [
       {
-        "act": "cond",
+        "act": "check_answer",
         "exe": {
           "response": [
             {
@@ -393,7 +395,7 @@ A signed-in user asks for a download. The ticket looks for an order of that user
         }
       },
       {
-        "act": "acsr",
+        "act": "grant_record_access",
         "exe": {
           "record_id": "9x2K4mQ1pL8vB3nR6tW5yZ0cA7dF"
         }
@@ -444,13 +446,13 @@ What [`getRecords()`](/api-reference/database/README.md#getrecords) resolves wit
 - **A record named by its ID must exist.** With `record_id` or `unique_id`, a record that does not exist fails the action with `ACTION_FAILED` and `detail: { "code": "NOT_EXISTS", ... }`, and its `err` chain runs. That failure is not retried.
 - **More records than one read holds.** `endOfList` is `false` and `startKey` holds the place to go on from. A chain has no loop, so the next page is read by a later run: the ticket calls its own POST link with `${response[startKey]}` in a JSON body, and that run reads with `"startKey": "${body[startKey]}"`. See [Walking a List](/tickets/examples.md#walking-a-list) for a ticket that calls itself.
 
-## `req`: HTTP request with its own condition and chain
+## `request` (short code `req`): HTTP request with its own condition and chain {#req-http-request-with-its-own-condition-and-chain}
 
-Sends one HTTP request from the server and can run more actions on its answer. The full type is the `req` member of [`TicketAction`](/api-reference/tickets/README.md#ticketaction).
+Sends one HTTP request from the server and can run more actions on its answer. The full type is the `request` member of [`TicketAction`](/api-reference/tickets/README.md#ticketaction).
 
 ```ts
 {
-  act: "req",
+  act: "request" | "req",
   exe: {
     url: string;                                     // required: http:// or https:// and a hostname; references in it are percent-encoded
     method?: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS"; // default "GET"; written out, never a reference
@@ -471,7 +473,7 @@ Sends one HTTP request from the server and can run more actions on its answer. T
 
 Every request also carries `X-Skapi-Ticket: <service_id>/<ticket_id>`, so your server can tell which ticket is calling.
 
-A request sends text: a JSON or form-encoded body, never multipart and never a file's bytes, so where the API takes a URL send one (a hosted file's, or a temporary URL of a record file). Its headers go as written: there is no request signing (OAuth 1.0a), and no action can change a Secret Key, so a token that expires is not refreshed by a ticket. Store a long-lived token, or get a session token with one `req` and use `${response[body][token]}` in its Then chain. To use a record of the project in a request, read it first with a [`getr`](#getr-read-records) and send what it holds from that action's Then chain.
+A request sends text: a JSON or form-encoded body, never multipart and never a file's bytes, so where the API takes a URL send one (a hosted file's, or a temporary URL of a record file). Its headers go as written: there is no request signing (OAuth 1.0a), and no action can change a Secret Key, so a token that expires is not refreshed by a ticket. Store a long-lived token, or get a session token with one `request` and use `${response[body][token]}` in its Then chain. To use a record of the project in a request, read it first with a [`get_records`](#getr-read-records) and send what it holds from that action's Then chain.
 
 ### A form-encoded body
 
@@ -496,7 +498,7 @@ Three things to know:
 
 `params` is different: a nested value in the query string is sent as compact JSON, not under bracket keys. Where the API takes JSON, send JSON.
 
-A `req` may call a ticket URL of this project, that is a URL with `/tp/<service_id>/`, `/tg/<service_id>/` or `/tpa/<service_id>/`, only after a [Respond](#resp-answer-the-caller) on its chain path: a Respond earlier in the same chain, one inside an earlier action's Then chain (that chain always runs with its action), or one in an ancestor chain before the branch. A Respond in an error chain, or in a later action, does not count. Anywhere else, registration refuses the ticket with `"actions[...].exe.url" calls a ticket of this project before any Respond action: the call would run inside the request it is answering, and a ticket that calls itself this way loops with no queue. Put a Respond action before it, so the call runs as a queued run.` Without the Respond the call is made while the original request is still being answered, so a ticket that calls itself recurses with no queue, no delay and no log row between calls; after a Respond the rest of the chain is a [queued run](#going-on-later-queued-runs), which is counted, delayed or scheduled, and logged. The dashboard shows the same warning under the **URL** field and refuses the save. See [URL and address rules](#url-and-address-rules). A ticket that runs when a record is created may not call a ticket URL of its own project at all, Respond or not; see [What registration refuses next to an event](/tickets/conditions.md#what-registration-refuses-next-to-an-event).
+A `request` may call a ticket URL of this project, that is a URL with `/tp/<service_id>/`, `/tg/<service_id>/` or `/tpa/<service_id>/`, only after a [Respond](#resp-answer-the-caller) on its chain path: a Respond earlier in the same chain, one inside an earlier action's Then chain (that chain always runs with its action), or one in an ancestor chain before the branch. A Respond in an error chain, or in a later action, does not count. Anywhere else, registration refuses the ticket with `"actions[...].exe.url" calls a ticket of this project before any Respond action: the call would run inside the request it is answering, and a ticket that calls itself this way loops with no queue. Put a Respond action before it, so the call runs as a queued run.` Without the Respond the call is made while the original request is still being answered, so a ticket that calls itself recurses with no queue, no delay and no log row between calls; after a Respond the rest of the chain is a [queued run](#going-on-later-queued-runs), which is counted, delayed or scheduled, and logged. The dashboard shows the same warning under the **URL** field and refuses the save. See [URL and address rules](#url-and-address-rules). A ticket that runs when a record is created may not call a ticket URL of its own project at all, Respond or not; see [What registration refuses next to an event](/tickets/conditions.md#what-registration-refuses-next-to-an-event).
 
 ### Headers
 
@@ -530,7 +532,7 @@ Answers the **whole response**: `status`, `headers` (names in lowercase) and the
 
 ```json
 {
-  "act": "req",
+  "act": "request",
   "exe": {
     "url": "https://api.example.com/fulfil",
     "method": "POST",
@@ -543,7 +545,7 @@ Answers the **whole response**: `status`, `headers` (names in lowercase) and the
     },
     "actions": [
       {
-        "act": "cond",
+        "act": "check_answer",
         "exe": {
           "response": [
             {
@@ -555,7 +557,7 @@ Answers the **whole response**: `status`, `headers` (names in lowercase) and the
         }
       },
       {
-        "act": "pstr",
+        "act": "post_record",
         "exe": {
           "table": {
             "name": "shipments",
@@ -573,24 +575,24 @@ Answers the **whole response**: `status`, `headers` (names in lowercase) and the
 }
 ```
 
-The Check answer's row reads the response: its key `body[status]` is the body's `status`. The `pstr` after it runs only when the row passes; inside it, `${response[body][shipment][id]}` and `${response[body][carrier]}` read the body, while `${body[payment][id]}` still reads the request the ticket received.
+The Check answer's row reads the response: its key `body[status]` is the body's `status`. The `post_record` after it runs only when the row passes; inside it, `${response[body][shipment][id]}` and `${response[body][carrier]}` read the body, while `${body[payment][id]}` still reads the request the ticket received.
 
 ### Checking the response
 
-The response is checked by a [Check answer](#cond-check-answer) placed in the `req`'s Then chain. Its rows read the whole response, whatever its shape:
+The response is checked by a [Check answer](#cond-check-answer) placed in the `request`'s Then chain. Its rows read the whole response, whatever its shape:
 
 - a key is a path in the response: `status` the HTTP status, `headers[content-type]` a header (names in lowercase), `body[status]` or `body[shipment][id]` a field of the parsed body, and `""` the whole response as text. Rows follow [the key rule](/tickets/conditions.md#rows-on-the-same-key) of the ticket's own `body` rows: every key listed must pass, rows on the same key are alternatives, and a missing field is a mismatch.
 - [`null` and `undefined`](/tickets/conditions.md#null-and-undefined), captures, `setValueWhenMatch` and [lookup tables](/tickets/conditions.md#lookup-tables) work the same way. A replacement lands in the response, so the actions after the Check answer read it as `${response[...]}`, and captures land in the shared placeholder pool.
 
-The rest of the chain runs after it, reading the answer as `${response}`. It may hold any action, another `req` with a Secret Key of its own included, whose own Then chain reads its answer as `${response}`. A failure anywhere inside, in the HTTP call or in the Then chain, is the failure of this `req` action: its `err` chain runs, and `${error[path]}` names the innermost action that failed. It is answered with `stage: "action"` and, in `action`, the innermost action that failed (this `req` for its HTTP call, the Check answer for a response that does not pass, the nested action for anything else), never as a bare condition failure, and is always logged.
+The rest of the chain runs after it, reading the answer as `${response}`. It may hold any action, another `request` with a Secret Key of its own included, whose own Then chain reads its answer as `${response}`. A failure anywhere inside, in the HTTP call or in the Then chain, is the failure of this `request` action: its `err` chain runs, and `${error[path]}` names the innermost action that failed. It is answered with `stage: "action"` and, in `action`, the innermost action that failed (this `request` for its HTTP call, the Check answer for a response that does not pass, the nested action for anything else), never as a bare condition failure, and is always logged.
 
 ### Sending a Secret Key
 
-A `req` can send one of your project's [Secret Keys](/api-bridge/client-secret-request.md#registering-secret-keys), such as the API key of the service it calls, without the key ever being written into the ticket. Name the key in `secretName` (on the dashboard, the **Secret key** select of an HTTP request action), and write `${CLIENT_SECRET}` where its value goes:
+A `request` can send one of your project's [Secret Keys](/api-bridge/client-secret-request.md#registering-secret-keys), such as the API key of the service it calls, without the key ever being written into the ticket. Name the key in `secretName` (on the dashboard, the **Secret key** select of an HTTP request action), and write `${CLIENT_SECRET}` where its value goes:
 
 ```json
 {
-  "act": "req",
+  "act": "request",
   "exe": {
     "url": "https://api.example.com/v1/orders/${body[order][id]}",
     "method": "GET",
@@ -603,12 +605,12 @@ A `req` can send one of your project's [Secret Keys](/api-bridge/client-secret-r
 ```
 
 - **`secretName`** is the literal name of a Secret Key, never templated. It must exist when you register; otherwise registration is refused with `"actions[0].exe.secretName": no secret key named "orders_api_key" in Secret Keys.`
-- **`${CLIENT_SECRET}`** is replaced by that key's value, in the **values** of this same `req`'s `headers`, `data` and `params`, and nowhere else. Write it with braces: the bare `$CLIENT_SECRET` of `forwardRequest()` is plain text in a ticket.
-- **Where it is refused.** Registration refuses `${CLIENT_SECRET}` in the `url`, in a header name or any other key, in a `req` without `secretName`, in every other action, and in condition rows. Each refusal says where it was found and why.
+- **`${CLIENT_SECRET}`** is replaced by that key's value, in the **values** of this same `request`'s `headers`, `data` and `params`, and nowhere else. Write it with braces: the bare `$CLIENT_SECRET` of `forwardRequest()` is plain text in a ticket.
+- **Where it is refused.** Registration refuses `${CLIENT_SECRET}` in the `url`, in a header name or any other key, in a `request` without `secretName`, in every other action, and in condition rows. Each refusal says where it was found and why.
 - **A written-out host.** With `secretName` set, the URL's scheme and host must be written out, with no reference before the path, so a request can never choose where the key goes: `https://api.example.com/v1/orders/${body[order][id]}` is accepted, `https://${placeholder[HOST]}/v1/orders` is refused.
 - **Nothing in the request can reach it.** The key is read on the server when the action runs. A request that sends a field called `CLIENT_SECRET`, or the text `${CLIENT_SECRET}` in a value that ends up in the call, sends exactly that text: templating runs once and never expands a value it has just filled in.
 - **Never shown back.** Before the response is checked, handed to the nested actions, written to the log, or put into a `REQUEST_FAILED` error, the key's value is replaced by the text `${CLIENT_SECRET}` wherever it is found: in the body, in the response headers, and in the text of a connection error. A copy is found as sent, and escaped up to three times over. Each time it is escaped, any of these notations may be used, mixed character by character: percent-encoding (hex in either case, and `%uXXXX`), backslash escapes (`\uXXXX`, `\u{...}`, `\xXX`, `\/` and the other short escapes), and HTML character references (`&#x2F;`, `&#47;`, `&sol;`). So a key percent-encoded twice inside a redirect link, or written with `&#37;2F` for its `/`, is still found. There are two limits. A copy escaped four times over is not found. And a copy is not guaranteed to be found when one round of escaping escapes only part of an escape the round before it wrote, and the part it leaves as written still reads as an escape on its own: that part is then decoded one round too early, as another character. For a character outside ASCII, the escape is the whole run of `%XX` bytes that writes it. For example, `%&#68;0%BA` is the `%D0%BA` of `к` with only its first `D` escaped, so `%BA` is read alone; `&#3&#x32;&#X3B;` is the `&#32;` of a space with only `2;` escaped, so `&#3` is read alone, since a reference without its `;` is accepted. Percent-encoding, backslash escaping and HTML escaping, each applied to the whole text, never split an escape this way. A space and a `+` count as the same character. When the text right before a copy runs into it as the start of an escape (`5%` before a copy that begins with `ab`), the replacement starts where that escape starts. All of this happens before a long error `body` is cut to 4 KB, and a cut that would end partway into a copy of the key, or partway into an escape, drops that part. The call itself is never logged.
-- **Long answers.** An answer of any size is searched whole and passed on whole: nothing is cut, so a JSON body of any size still parses, and a Check answer, `${response}` and the log read all of it. A body longer than 131,072 characters is searched that many characters at a time, and a copy that runs from one stretch into the next is found as if the body were read at once. While it searches, the call checks the [25 second budget](#limits-and-the-time-budget) about every 131,072 characters. When the budget runs out while the answer is being searched, the action fails with `REQUEST_FAILED`, `detail: { "reason": "timeout" }` and the message `The request to "<host>" timed out.`, and nothing of the answer is passed on. Only the answer to a `req` that names a `secretName` is searched, so no other call can fail this way.
+- **Long answers.** An answer of any size is searched whole and passed on whole: nothing is cut, so a JSON body of any size still parses, and a Check answer, `${response}` and the log read all of it. A body longer than 131,072 characters is searched that many characters at a time, and a copy that runs from one stretch into the next is found as if the body were read at once. While it searches, the call checks the [25 second budget](#limits-and-the-time-budget) about every 131,072 characters. When the budget runs out while the answer is being searched, the action fails with `REQUEST_FAILED`, `detail: { "reason": "timeout" }` and the message `The request to "<host>" timed out.`, and nothing of the answer is passed on. Only the answer to a `request` that names a `secretName` is searched, so no other call can fail this way.
 - **Missing key.** When the key no longer exists in Secret Keys, the action fails with `REQUEST_FAILED` and `detail: { "reason": "secret_missing", "secretName": "orders_api_key" }`, and nothing is sent.
 - **Locked** does not apply. A ticket reads the key on the server, on your behalf, so the key's Locked setting, which is about which users may call `forwardRequest()`, plays no part.
 
@@ -635,7 +637,7 @@ Registration validates the shape of the URL; consumption vets the address on eve
 
 A refused address is `REQUEST_FAILED` with `reason: "refused_address"`.
 
-## `mail`: send an e-mail
+## `send_email` (short code `mail`): send an e-mail {#mail-send-an-e-mail}
 
 ```ts
 exe: {
@@ -664,7 +666,7 @@ With `to`, answers the text `SUCCESS: E-mail sent to <address>.`, which a Then c
 
 ```json
 {
-  "act": "mail",
+  "act": "send_email",
   "exe": {
     "template": "4f1c9e2b7a8d3c6e5b0f1a2d3e4c5b6a",
     "to": "${user[email]}",
@@ -694,11 +696,11 @@ On the dashboard the **Send e-mail** card has **Template ID**, copied from the T
 
 ### Sending to a user
 
-`user_id` sends the e-mail to a user of the project without the ticket ever holding their address. It is for a run that knows who the user is but has no session of theirs: a payment webhook that carries the buyer's user ID, or a record's uploader read with a [`getr`](#getr-read-records).
+`user_id` sends the e-mail to a user of the project without the ticket ever holding their address. It is for a run that knows who the user is but has no session of theirs: a payment webhook that carries the buyer's user ID, or a record's uploader read with a [`get_records`](#getr-read-records).
 
 ```json
 {
-  "act": "mail",
+  "act": "send_email",
   "exe": {
     "template": "4f1c9e2b7a8d3c6e5b0f1a2d3e4c5b6a",
     "user_id": "${body[payment][metadata][user_id]}",
@@ -720,7 +722,7 @@ To go on only when the e-mail went out, check the answer in the Then chain: `{ "
 Do not answer the caller with this action's `${response}`. The two texts differ, so a Respond that returns it tells the caller whether that user has a verified e-mail address.
 :::
 
-## `nlsd`: send a newsletter
+## `send_newsletter` (short code `nlsd`): send a newsletter {#nlsd-send-a-newsletter}
 
 ```ts
 exe: {
@@ -732,7 +734,7 @@ exe: {
 
 Sends a **stored** newsletter of the group to every subscriber of the group, the way a newsletter e-mailed to the group's address goes out: one copy each, from the project's email alias, with the unsubscribe link at the bottom. The newsletter may be one that went out before, or one saved with the group's **Save without sending** address; see [Saving a newsletter without sending it](/email/newsletters.md#saving-a-newsletter-without-sending-it).
 
-- **The project needs an email alias**, as for [`mail`](#mail-send-an-e-mail). On a project that has none the action fails with `ACTION_FAILED`, code `INVALID_REQUEST` and the same message, before anything is sent or counted, and is not retried.
+- **The project needs an email alias**, as for [`send_email`](#mail-send-an-e-mail). On a project that has none the action fails with `ACTION_FAILED`, code `INVALID_REQUEST` and the same message, before anything is sent or counted, and is not retried.
 - **`group`** and **`newsletter`** are written out, never references. The newsletter must be stored under that group when the ticket is registered; otherwise registration is refused with `"actions[0].exe.newsletter": no newsletter with this ID is stored under this group. Its ID is on the Newsletters page.` A newsletter deleted after registration fails the action with `ACTION_FAILED` when it runs.
 - Counts **one e-mail send per subscriber**, under the same limits as an e-mailed newsletter; past them the action fails with `QUOTA_EXCEEDED` (`detail: { "field": "emlsd" }`) before anything is sent. The 15 minute wait between e-mailed newsletters does not apply.
 - The newsletter's row is marked sent: its **Not sent** mark goes, and [`getNewsletters()`](/api-reference/email/README.md#getnewsletters) returns the time in `sent`. Once the newsletter is queued the action is done: should marking the row fail afterwards, the action still answers SUCCESS, its log row carries a `warning` and the row keeps its mark until the next send, and Skapi is told. A retry never sends a newsletter twice.
@@ -740,12 +742,12 @@ Sends a **stored** newsletter of the group to every subscriber of the group, the
 Answers the text `SUCCESS: Newsletter sent to the subscribers of <group>.`, where the group is `public`, `authorized`, `group <n>` or the group's name.
 
 ```json
-{ "act": "nlsd", "exe": { "group": "promo", "newsletter": "msg-1" } }
+{ "act": "send_newsletter", "exe": { "group": "promo", "newsletter": "msg-1" } }
 ```
 
 On the dashboard the **Send newsletter** card has a **Group** select and a **Newsletter ID** field. Copy the ID from the **Newsletter ID** column of the `Newsletters` page, under the group's tab; a group may hold hundreds of newsletters, so there is no list to pick from.
 
-## `push`: send a push notification
+## `send_notification` (short code `push`): send a push notification {#push-send-a-push-notification}
 
 ```ts
 exe: {
@@ -765,7 +767,7 @@ Sends a push notification to users of the project, the kind [`pushNotification()
 
 ```json
 {
-  "act": "push",
+  "act": "send_notification",
   "exe": {
     "user_id": "${placeholder[BUYER]}",
     "title": "Payment received",
@@ -777,10 +779,10 @@ Sends a push notification to users of the project, the kind [`pushNotification()
 On the dashboard the **Send notification** card has **User IDs**, separated by commas, **Title** and **Body**.
 
 :::tip Notifying subscribers
-To notify everyone who subscribed to a user, post a record as that user with `table.subscription.notify_subscribers`, in a [`pstr`](#pstr-post-a-record) with `user_id`, and write the text they see in its `notification`. See [Notifications from Records](/notification/send-notifications.md#notifications-from-records).
+To notify everyone who subscribed to a user, post a record as that user with `table.subscription.notify_subscribers`, in a [`post_record`](#pstr-post-a-record) with `user_id`, and write the text they see in its `notification`. See [Notifications from Records](/notification/send-notifications.md#notifications-from-records).
 :::
 
-## `conv`: convert a value
+## `convert` (short code `conv`): convert a value {#conv-convert-a-value}
 
 ```ts
 exe: {
@@ -818,7 +820,7 @@ Convert "base64": the value holds characters that cannot be written as UTF-8 tex
 
 With `text_from_base64url` the messages name it and say `base64url`. `NaN` and `Infinity` are not JSON, so `value_from_json` refuses them. The `err` chain runs as it does for any action. Registration refuses `retry: true` (`"actions[0].retry": a Convert cannot be retried.`), a missing `value` (`"actions[0].exe.value" is required: the value to convert, written out or as a reference.`), a `to` that is not one of the six (`"actions[0].exe.to" should be one of base64, base64url, text_from_base64, text_from_base64url, value_from_json, json_text.`) and any other key.
 
-The converted value is the action's answer, so the [log](/tickets/errors.md) keeps it as it keeps every answer, cut to the same size: a value a `conv` decodes appears in the log row, like the response of a `req`.
+The converted value is the action's answer, so the [log](/tickets/errors.md) keeps it as it keeps every answer, cut to the same size: a value a `convert` decodes appears in the log row, like the response of a `request`.
 
 ### Reading the JSON an AI model answers
 
@@ -826,7 +828,7 @@ A model asked for JSON answers it as text inside its response. Parse that text, 
 
 ```json
 {
-  "act": "req",
+  "act": "request",
   "exe": {
     "url": "https://ai.example.com/v1/answer",
     "method": "POST",
@@ -834,13 +836,13 @@ A model asked for JSON answers it as text inside its response. Parse that text, 
     "data": { "prompt": "Sort this message into billing, bug or other. Answer as JSON: {\"category\": ..., \"summary\": ...}. Message: ${body[message]}" },
     "actions": [
       {
-        "act": "conv",
+        "act": "convert",
         "exe": {
           "value": "${response[body][text]}",
           "to": "value_from_json",
           "actions": [
             {
-              "act": "pstr",
+              "act": "post_record",
               "exe": {
                 "table": { "name": "inbox", "access_group": "admin" },
                 "data": { "category": "${response[category]}", "summary": "${response[summary]}" }
@@ -849,7 +851,7 @@ A model asked for JSON answers it as text inside its response. Parse that text, 
           ]
         },
         "err": [
-          { "act": "resp", "exe": { "status": 502, "body": { "error": "${error[message]}" } } }
+          { "act": "respond", "exe": { "status": 502, "body": { "error": "${error[message]}" } } }
         ]
       }
     ]
@@ -857,7 +859,7 @@ A model asked for JSON answers it as text inside its response. Parse that text, 
 }
 ```
 
-When the model answers something that is not JSON, the `conv` fails with `Convert "value_from_json": the value is not JSON text.` and its `err` chain answers the caller. A Check answer in the `conv`'s Then chain, such as `{ "key": "category", "operator": "=", "value": "billing" }`, checks a field before anything else runs.
+When the model answers something that is not JSON, the `convert` fails with `Convert "value_from_json": the value is not JSON text.` and its `err` chain answers the caller. A Check answer in the `convert`'s Then chain, such as `{ "key": "category", "operator": "=", "value": "billing" }`, checks a field before anything else runs.
 
 ### Encoding a value in base64
 
@@ -865,13 +867,13 @@ Some APIs want a value sent in base64. Here the request's `document` object is s
 
 ```json
 {
-  "act": "conv",
+  "act": "convert",
   "exe": {
     "value": "${body[document]}",
     "to": "base64",
     "actions": [
       {
-        "act": "req",
+        "act": "request",
         "exe": {
           "url": "https://api.example.com/v1/documents",
           "method": "POST",
@@ -888,7 +890,7 @@ Some APIs want a value sent in base64. Here the request's `document` object is s
 
 The **Convert** card has **Convert to** and **Value**. The value's type is picked next to it: **Reference**, **Text**, **Number**, **Boolean**, **JSON** or **null**.
 
-## `resp`: answer the caller
+## `respond` (short code `resp`): answer the caller {#resp-answer-the-caller}
 
 ```ts
 exe: {
@@ -918,7 +920,7 @@ Anything else is refused: `"actions[0].exe.resume" should be "stop", "0m", a del
 
 ```json
 {
-  "act": "resp",
+  "act": "respond",
   "exe": {
     "status": 202,
     "body": { "ok": true, "order": "${body[order][id]}" },
@@ -929,7 +931,7 @@ Anything else is refused: `"actions[0].exe.resume" should be "stop", "0m", a del
 
 On the dashboard the **Respond** card has **Status**, **Body** (JSON) and **After answering**: Stop, Go on at once in the background, Go on after a delay, Go on at a time (local time, to the minute), or As a reference says.
 
-## `cond`: Check answer
+## `check_answer` (short code `cond`): Check answer {#cond-check-answer}
 
 ```ts
 exe: {
@@ -944,7 +946,7 @@ Every key listed must pass: rows on the same key are alternatives, the first tha
 The key is a literal path. `value` and `setValueWhenMatch` may hold `${response}`, `${response[key]}` and `${placeholder[NAME]}`, resolved right before the comparison, so a row can compare a field of the answer with a value captured earlier (`body[order_id]` equals `${placeholder[ORDER]}`) or with another field of the answer, and a replacement can be built from both; a value that is one whole reference keeps its type. Any other reference is refused when the ticket is registered: `"actions[0].exe.actions[0].exe.response[0].value": only ${response}, ${response[key]} and ${placeholder[NAME]} may be used in a Check answer row's value and setValueWhenMatch.` A row's placeholder captures the replaced value when the row has one, else the field as found. A key no row matches fails the chain **here**, with `CONDITION_FAILED`, `stage: "action"`, this action's path and `detail: { "field": "response", "keys": [...] }`; the `err` chain of the action the Then chain belongs to runs like any other failure, and the consumption stops with that error unless a Respond in the `err` chain answers. A Check answer answers nothing and produces nothing, so it has no Then chain of its own. Registration refuses a Check answer outside a Then chain (`"actions[0].exe": a Check answer only runs inside the Then chain ("actions") of an action, where its rows read that action's answer.`), one with any key but `response`, and one with no row.
 
 ```json
-{ "act": "cond", "exe": { "response": [{ "key": "body[status]", "operator": "=", "value": "paid" }, { "key": "body[id]", "placeholder": "ORDER" }] } }
+{ "act": "check_answer", "exe": { "response": [{ "key": "body[status]", "operator": "=", "value": "paid" }, { "key": "body[id]", "placeholder": "ORDER" }] } }
 ```
 
 On the dashboard the **Check answer** card is one list of **Answer** rows, and the card is offered inside Then chains only.
@@ -955,38 +957,38 @@ What a Then chain reads as `${response}`, and what a Check answer in it checks, 
 
 | action | `${response}` is | a key reads |
 |---|---|---|
-| `pstr` | the record, a [`RecordData`](/api-reference/data-types/README.md#recorddata) | `record_id`, `table[name]`, `data[amount]` |
-| `getr` | the records: `{ list, endOfList, startKey }`, each item of `list` a [`RecordData`](/api-reference/data-types/README.md#recorddata) | `list[0][record_id]`, `list[0][data][amount]`, `endOfList` |
-| `req` | the response: `{ status, headers, body }` | `status`, `headers[content-type]`, `body[shipment][id]` |
-| `acsg` | the text `SUCCESS: Access has been granted to the user.` | the empty key: the whole text |
-| `acsr` | the text `SUCCESS: Granted <n> user to private access of record: <record id>` | the empty key |
-| `mail` | with `to`, the text `SUCCESS: E-mail sent to <address>.` With `user_id`, `SUCCESS: E-mail sent to the user.`, or `SUCCESS: No e-mail sent. The user has no verified e-mail address.` when nothing was sent | the empty key |
-| `nlsd` | the text `SUCCESS: Newsletter sent to the subscribers of <group>.` | the empty key |
-| `push` | the text `SUCCESS: Notification queued.` | the empty key |
-| `conv` | the converted value: text, or with `value_from_json` whatever the JSON holds | the empty key for text; `field`, `items[0][id]` for an object or a list |
-| `resp`, `cond` | nothing: `${response}` inside their chains is still the enclosing action's answer | |
+| `post_record` | the record, a [`RecordData`](/api-reference/data-types/README.md#recorddata) | `record_id`, `table[name]`, `data[amount]` |
+| `get_records` | the records: `{ list, endOfList, startKey }`, each item of `list` a [`RecordData`](/api-reference/data-types/README.md#recorddata) | `list[0][record_id]`, `list[0][data][amount]`, `endOfList` |
+| `request` | the response: `{ status, headers, body }` | `status`, `headers[content-type]`, `body[shipment][id]` |
+| `set_access_group` | the text `SUCCESS: Access has been granted to the user.` | the empty key: the whole text |
+| `grant_record_access` | the text `SUCCESS: Granted <n> user to private access of record: <record id>` | the empty key |
+| `send_email` | with `to`, the text `SUCCESS: E-mail sent to <address>.` With `user_id`, `SUCCESS: E-mail sent to the user.`, or `SUCCESS: No e-mail sent. The user has no verified e-mail address.` when nothing was sent | the empty key |
+| `send_newsletter` | the text `SUCCESS: Newsletter sent to the subscribers of <group>.` | the empty key |
+| `send_notification` | the text `SUCCESS: Notification queued.` | the empty key |
+| `convert` | the converted value: text, or with `value_from_json` whatever the JSON holds | the empty key for text; `field`, `items[0][id]` for an object or a list |
+| `respond`, `check_answer` | nothing: `${response}` inside their chains is still the enclosing action's answer | |
 
-**A posted record** (`pstr`): the fields `postRecord()` returns, with `data` as the record holds it; see the example under [What `${response}` holds](#what-response-holds).
+**A posted record** (`post_record`): the fields `postRecord()` returns, with `data` as the record holds it; see the example under [What `${response}` holds](#what-response-holds).
 
 ```json
 { "record_id": "Xp7kQ2m9Lr4Aab3cdk12", "unique_id": "order-pi_3Ns8Qw2eZvKYlo2C", "user_id": "5b0f9c2e-7d31-4a8e-9f6b-2c4d1e8a7b30", "table": { "name": "orders", "access_group": "admin", "subscription": { "...": "..." } }, "index": { "name": "buyer", "value": "5b0f9c2e-7d31-4a8e-9f6b-2c4d1e8a7b30" }, "data": { "payment": "pi_3Ns8Qw2eZvKYlo2C", "amount": 14890 }, "uploaded": 1791532099306, "updated": 1791532099306, "readonly": false, "referenced_count": 0, "source": { "...": "..." }, "ip": "203.0.113.10", "bin": {} }
 ```
 
-**Records read** (`getr`): what `getRecords()` resolves with; see [What a read answers](#what-a-read-answers).
+**Records read** (`get_records`): what `getRecords()` resolves with; see [What a read answers](#what-a-read-answers).
 
 ```json
 { "list": [{ "record_id": "Xp7kQ2m9Lr4Aab3cdk12", "user_id": "5b0f9c2e-7d31-4a8e-9f6b-2c4d1e8a7b30", "table": { "name": "orders", "access_group": "admin" }, "data": { "payment": "pay_a1B2c3", "amount": 4200 }, "...": "..." }], "endOfList": true, "startKey": "end" }
 ```
 
-**A response** (`req`): the status, the headers with their names in lowercase, and the body, parsed when it is JSON, its text otherwise.
+**A response** (`request`): the status, the headers with their names in lowercase, and the body, parsed when it is JSON, its text otherwise.
 
 ```json
 { "status": 200, "headers": { "content-type": "application/json" }, "body": { "status": "ok", "shipment": { "id": "shp_9x4c" } } }
 ```
 
-**A converted value** (`conv`): text for every conversion but `value_from_json`, whose answer is the value the JSON text holds, so `${response[category]}` reads a field of a parsed object. See [`conv`](#conv-convert-a-value).
+**A converted value** (`convert`): text for every conversion but `value_from_json`, whose answer is the value the JSON text holds, so `${response[category]}` reads a field of a parsed object. See [`convert`](#conv-convert-a-value).
 
-**A grant or a send** (`acsg`, `acsr`, `mail`, `nlsd`, `push`): one line of text, so `${response}` is that text and a Check answer row reads it with the empty key, as in `{ "key": "", "operator": ">=", "value": "SUCCESS" }`.
+**A grant or a send** (`set_access_group`, `grant_record_access`, `send_email`, `send_newsletter`, `send_notification`): one line of text, so `${response}` is that text and a Check answer row reads it with the empty key, as in `{ "key": "", "operator": ">=", "value": "SUCCESS" }`.
 
 ```
 SUCCESS: Access has been granted to the user.
@@ -1005,20 +1007,20 @@ To **check** the answer, put a [Check answer](#cond-check-answer) in the chain. 
 
 ```json
 {
-  "act": "pstr",
+  "act": "post_record",
   "exe": {
     "table": { "name": "orders", "access_group": "admin" },
     "unique_id": "order-${body[payment][id]}",
     "data": { "amount": "${body[payment][amount_total]}" },
     "actions": [
       {
-        "act": "cond",
+        "act": "check_answer",
         "exe": {
           "response": [{ "key": "record_id", "placeholder": "ORDER_RECORD" }]
         }
       },
       {
-        "act": "req",
+        "act": "request",
         "exe": {
           "url": "https://api.example.com/notify",
           "method": "POST",
@@ -1031,11 +1033,11 @@ To **check** the answer, put a [Check answer](#cond-check-answer) in the chain. 
 }
 ```
 
-The Check answer captures the id of the record the `pstr` posted, and the `req` reads the record as `${response}`; `${placeholder[ORDER_RECORD]}` reads the same id anywhere later in the ticket, in another chain included. On the dashboard every card but a Respond's and a Check answer's has **[Show then]**, and a Check answer card is one list of **Answer** rows.
+The Check answer captures the id of the record the `post_record` posted, and the `request` reads the record as `${response}`; `${placeholder[ORDER_RECORD]}` reads the same id anywhere later in the ticket, in another chain included. On the dashboard every card but a Respond's and a Check answer's has **[Show then]**, and a Check answer card is one list of **Answer** rows.
 
 ## Retrying an action
 
-`retry: true` on an `acsg`, `acsr`, `pstr`, `getr`, `req`, `mail`, `nlsd` or `push` action tries it again when it fails: up to **three more times**, with pauses of 1, 2 and 4 seconds, as long as the [time budget](#limits-and-the-time-budget) still holds the pause plus a second. What is retried is the action itself; a failure inside its Then chain, and a `TIMEOUT`, are never retried, and neither is a refusal that waiting cannot change: a project with no email alias, an address that is not an e-mail address, a `mail` action's `user_id` that is not a user ID, a record a `getr` names by its ID that does not exist, a template or a newsletter that no longer exists, or the month's e-mail sends used up (`QUOTA_EXCEEDED`). Those fail at once. The last failure is the one reported and the one the `err` chain runs for, once. The log row of the action carries `attempts` and `retried`, the earlier failures, so a call that succeeded on its second try reads `ok after 2 tries` in the dashboard.
+`retry: true` on a `set_access_group`, `grant_record_access`, `post_record`, `get_records`, `request`, `send_email`, `send_newsletter` or `send_notification` action tries it again when it fails: up to **three more times**, with pauses of 1, 2 and 4 seconds, as long as the [time budget](#limits-and-the-time-budget) still holds the pause plus a second. What is retried is the action itself; a failure inside its Then chain, and a `TIMEOUT`, are never retried, and neither is a refusal that waiting cannot change: a project with no email alias, an address that is not an e-mail address, a `send_email` action's `user_id` that is not a user ID, a record a `get_records` names by its ID that does not exist, a template or a newsletter that no longer exists, or the month's e-mail sends used up (`QUOTA_EXCEEDED`). Those fail at once. The last failure is the one reported and the one the `err` chain runs for, once. The log row of the action carries `attempts` and `retried`, the earlier failures, so a call that succeeded on its second try reads `ok after 2 tries` in the dashboard.
 
 A Convert, a Respond or a Check answer cannot be retried; registration refuses `retry: true` on each with `"actions[0].retry": a Respond cannot be retried.` (or `a Convert`). On the dashboard the eight cards of the other actions have a **Retry** checkbox.
 
@@ -1048,7 +1050,7 @@ What a queued run costs and what can stop it:
 - Every run that goes on counts toward the plan's **queued ticket runs** for the UTC month. When the month's figure is reached the dashboard shows a banner on the project's pages, and the same two numbers are on the `Settings` page under Plan & Usage. The figures: Trial 100, Standard 10,000, Premium 100,000 and $1.00 per 1,000 past that. On Trial and Standard a Respond that would queue a run past the month's figure fails with `QUOTA_EXCEEDED` (`Queued ticket runs for this month are used up. Consider upgrading your plan.`, `detail: { field: "tkq", limit, used, month }`) before it answers; its `err` chain runs, and a Respond that stops is never affected. The **Plan & Usage** card shows the month's figure, and the Tickets page says so when it is used up. See [Plans and Limits](/introduction/plans.md#queued-ticket-runs).
 - A delay is rounded to the nearest whole minute (`:00` seconds) and the run starts a few seconds after it: `"10m"` queued at 10:00:04 goes on at 10:10:00, queued at 10:00:40 at 10:11:00. That is what keeps a repeating ticket on its grid: a round that starts at 10:00:00 and takes a few seconds queues 10:30:00, not 10:30:03, so the rounds stay on the same minutes however long the loop runs (as long as a round's own work takes under 30 seconds). A fixed time starts on the second.
 - Deleting the ticket drops its runs that are still waiting, when they come due; so does deleting the project. A run that cannot be started after three tries is written to the log as a failed row with `skipped`, and so is a run that comes due while its ticket is switched off, with `skipped: disabled` (see [Disabling a ticket](/tickets/introduction.md#disabling-a-ticket)).
-- A `req` to a ticket URL of this project (`/tp/`, `/tg/` or `/tpa/<service_id>/`) is accepted only after a Respond on its chain path, so such a call is always made from a queued run: counted, delayed or scheduled, and logged. Registration refuses it anywhere earlier; see [URL and address rules](#url-and-address-rules).
+- A `request` to a ticket URL of this project (`/tp/`, `/tg/` or `/tpa/<service_id>/`) is accepted only after a Respond on its chain path, so such a call is always made from a queued run: counted, delayed or scheduled, and logged. Registration refuses it anywhere earlier; see [URL and address rules](#url-and-address-rules).
 - On a ticket with a **Concurrency** setting, a run that waits holds the consumption's slot for the whole wait: a ticket with Concurrency `1` whose chain answers with `"resume": "1d"` is full for that day, and a call made to it meanwhile waits in its line or is refused with `TICKET_BUSY`, as its **When full** says. See [One at a time: concurrency](/tickets/introduction.md#one-at-a-time-concurrency).
 
 ## Error Chains With `${error}`
@@ -1060,14 +1062,14 @@ An `err` chain is a normal chain that runs only when its action fails. Inside it
 | `${error[code]}` | the error code, such as `ACTION_FAILED` |
 | `${error[message]}` | its one-sentence message |
 | `${error[detail]}` | the code-specific detail object |
-| `${error[action]}` | the `act` that failed |
+| `${error[action]}` | the `act` that failed, as its short code (`pstr` for a `post_record`) |
 | `${error[path]}` | its chain path, such as `actions[2].actions[0]` |
 
 `${body}` is still the request the ticket received, and the placeholder pool holds everything captured so far.
 
 ```json
 {
-  "act": "pstr",
+  "act": "post_record",
   "exe": {
     "table": {
       "name": "orders",
@@ -1079,7 +1081,7 @@ An `err` chain is a normal chain that runs only when its action fails. Inside it
   },
   "err": [
     {
-      "act": "req",
+      "act": "request",
       "exe": {
         "url": "https://hooks.example.com/alert",
         "method": "POST",
@@ -1096,4 +1098,4 @@ An `err` chain is a normal chain that runs only when its action fails. Inside it
 }
 ```
 
-After the alert is sent, the consumption stops and answers the `pstr` failure, not the alert's outcome. An error chain is for telling someone, or for writing a record of the failure; it cannot make the consumption succeed. It can answer the caller, though: a [Respond](#resp-answer-the-caller) in an error chain sends a status and body of your own while the failure stays in the log.
+After the alert is sent, the consumption stops and answers the `post_record` failure, not the alert's outcome. An error chain is for telling someone, or for writing a record of the failure; it cannot make the consumption succeed. It can answer the caller, though: a [Respond](#resp-answer-the-caller) in an error chain sends a status and body of your own while the failure stays in the log.

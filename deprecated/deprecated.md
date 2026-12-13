@@ -371,18 +371,18 @@ A few platform rules apply to every ticket, these included:
 - The project must exist and be active, and a signed-in caller must belong to the project. These are checked before the ticket is read, and answered with the current [JSON error body](/tickets/errors.md#the-error-body).
 - A request sent by a ticket, which carries an `X-Skapi-Ticket` header, is refused.
 - A ticket id that starts with `#` or `!`, which the previous register accepted, answers `TICKET_NOT_FOUND`: those prefixes name the consumption log and the per-user usage rows.
-- Outbound calls go through the same vetted client as a [`req` action](/tickets/actions.md#url-and-address-rules): no private or Skapi addresses, redirects are not followed, each call has 10 seconds within the 25-second budget of a consumption, and the engine sets `Host` to the URL's host and `X-Skapi-Ticket` itself, dropping a copy of either that the ticket's headers carry. A call that is refused or cannot complete, a header value it cannot send included, answers 500.
+- Outbound calls go through the same vetted client as a [`request` action](/tickets/actions.md#url-and-address-rules): no private or Skapi addresses, redirects are not followed, each call has 10 seconds within the 25-second budget of a consumption, and the engine sets `Host` to the URL's host and `X-Skapi-Ticket` itself, dropping a copy of either that the ticket's headers carry. A call that is refused or cannot complete, a header value it cannot send included, answers 500.
 - A dry run never uses up a count. Consumptions are written to the Log tab in the [current format](/tickets/errors.md#the-log-row), with `"legacy": true` in `outcome`, by the [current rules of what gets logged](/tickets/errors.md#what-gets-logged).
 
 #### Saving one again
 
-The form shows the ticket converted to the current format: each `placeholder` entry becomes a capture-only row (in `data`, or in `params` when the method is GET), every `$NAME` becomes `${placeholder[NAME]}`, the request becomes a `req` action whose `${key}` values become `${body[key]}` (`${params[key]}` on a GET ticket) in the parts that filled them in (its headers, its `params` on a GET, its `data` and `url` on a POST), `access_group` becomes an `acsg` action and `record_access` an `acsr` action. A `${...}` anywhere else in the request was sent as written, so it becomes `$${...}`, which still sends it as written. `${CLIENT_SECRET}` is left as written, so saving asks you to name a [Secret Key](/tickets/actions.md#sending-a-secret-key) for it.
+The form shows the ticket converted to the current format: each `placeholder` entry becomes a capture-only row (in `data`, or in `params` when the method is GET), every `$NAME` becomes `${placeholder[NAME]}`, the request becomes a `request` action whose `${key}` values become `${body[key]}` (`${params[key]}` on a GET ticket) in the parts that filled them in (its headers, its `params` on a GET, its `data` and `url` on a POST), `access_group` becomes a `set_access_group` action and `record_access` a `grant_record_access` action. A `${...}` anywhere else in the request was sent as written, so it becomes `$${...}`, which still sends it as written. `${CLIENT_SECRET}` is left as written, so saving asks you to name a [Secret Key](/tickets/actions.md#sending-a-secret-key) for it.
 
 Saving asks you to confirm, and from then on the ticket runs by the [current rules](/tickets/conditions.md#how-each-part-decides). Read the converted form before you confirm. What can change:
 
 - **Which requests pass.** A missing field is a mismatch instead of an error, `<=` on two strings means ends with, `=` compares strictly (`true` is not `1`), and header names ignore case. A list `value` in a row passes when any member matches (with `!=`, when none does) instead of being compared as a whole. Query string values are JSON-parsed, so `?qty=2` is the number `2` and no longer equals the text `"2"`. A `record_access` in the condition starts being checked, and passes only for a signed-in consumer who holds that record.
 - **`$NAME` in a condition row.** The form shows it as `${placeholder[NAME]}`, but a row's `value` is literal under the current rules, so the row compares the field with that text and stops matching. Rewrite such a row before you save.
-- **The check-time `request` condition is removed.** Saving drops it; see [The request condition](#the-request-condition) for the `req` action that replaces it.
+- **The check-time `request` condition is removed.** Saving drops it; see [The request condition](#the-request-condition) for the `request` action that replaces it.
 - **Placeholders are captured on every endpoint,** not only on the long-form routes.
 - **What the actions send.** A request action's values are percent-encoded in its URL, and `${CLIENT_SECRET}` only means the Secret Key the action names. A record access action, which did nothing before, now grants access, and an access group action, which always failed before, now sets the group.
 - **The answers.** Failures are answered with the [JSON error body](/tickets/errors.md#the-error-body) instead of plain text.
@@ -414,17 +414,17 @@ A ticket's condition could carry a `request`: one HTTP call made while the condi
 
 It can no longer be registered: registration refuses it with `the "request" condition was removed. Call the URL with a req action and check its answer with a Check answer action in its Then chain ("actions") instead.`, and drops a blank one (`null`, `{}`, `""`). A ticket saved before this release keeps running its `request` until it is saved again; the dashboard then removes it, after you confirm.
 
-The same check is a [`req` action](/tickets/actions.md#req-http-request-with-its-own-condition-and-chain) placed first, with its answer checked by a [Check answer](/tickets/actions.md#checking-the-response) in its Then chain:
+The same check is a [`request` action](/tickets/actions.md#req-http-request-with-its-own-condition-and-chain) placed first, with its answer checked by a [Check answer](/tickets/actions.md#checking-the-response) in its Then chain:
 
 ```json
 {
-  "act": "req",
+  "act": "request",
   "exe": {
     "url": "https://api.example.com/licences/${body[licence]}",
     "method": "GET",
     "actions": [
       {
-        "act": "cond",
+        "act": "check_answer",
         "exe": {
           "response": [
             {
@@ -448,7 +448,7 @@ A ticket's `condition.signature.secretName`, the name of the Secret Key that sig
 
 ### A response check on an action (`condition`, `match`)
 
-Until 2026-10-09 a `req` action could carry a `condition` of its own, checked against its response (`headers` and `data` rows), and before that `match` rows checked the same way. An answer is checked by a [Check answer](/tickets/actions.md#cond-check-answer) action in the action's Then chain now, on every action that answers something: its `response` rows read the answer whole (key `""`) or by key. Registering a `condition` or a `match` on an action is refused with a message that says so: `"actions[0].exe.condition": a response check is a Check answer action in the action's Then chain ("actions"): its "response" rows read the answer, whole (key "") or by key.` A ticket saved with one keeps running as it was until it is saved again; the dashboard names the field when such a ticket is saved, and the rows move into a Check answer in the Then chain.
+Until 2026-10-09 a `request` action could carry a `condition` of its own, checked against its response (`headers` and `data` rows), and before that `match` rows checked the same way. An answer is checked by a [Check answer](/tickets/actions.md#cond-check-answer) action in the action's Then chain now, on every action that answers something: its `response` rows read the answer whole (key `""`) or by key. Registering a `condition` or a `match` on an action is refused with a message that says so: `"actions[0].exe.condition": a response check is a Check answer action in the action's Then chain ("actions"): its "response" rows read the answer, whole (key "") or by key.` A ticket saved with one keeps running as it was until it is saved again; the dashboard names the field when such a ticket is saved, and the rows move into a Check answer in the Then chain.
 
 ### The long-form consume endpoints
 
