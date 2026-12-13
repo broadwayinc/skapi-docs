@@ -198,7 +198,7 @@ type TicketCondition = {
     return200?: boolean; // Answer 200 even when the consumption fails (webhook friendly). Never changes whether it fails.
     method?: 'GET' | 'POST'; // Absent = both allowed.
     signature?: { // An HMAC of the request, made with a secret shared with the sender. Verified first, over the raw body.
-        secretName: string; // The NAME of a Secret Key of the project, never the secret itself. Must exist at registration. Only read to verify; never sent anywhere.
+        secretName: string; // The NAME of a Secret Key of the project, never the secret itself. Must exist at registration. Only read to verify. forwardRequest() can still send a Secret Key, so give this one the Destination https://never.invalid (see tickets/conditions "Where a signature secret may be sent").
         header: string; // The request header carrying the signature. Case-insensitive. Up to 256 characters.
         algorithm?: 'sha256' | 'sha1' | 'sha512'; // Default 'sha256'.
         encoding?: 'hex' | 'base64'; // How the signature in the header is written. Default 'hex'.
@@ -457,7 +457,7 @@ Every string value of `exe` is templated right before the action runs (for `req`
 | `${record_access}` | the record id the condition's `record_access` names. `consumeTicket()` with `auth: true` only |
 | `${response}`, `${response[key]}` | the answer of the enclosing action, in its Then chain (`actions`) only: the record a `pstr` posted, the records a `getr` read (`list`, `endOfList`, `startKey`), the response of a `req` (`status`, `headers`, `body`), the SUCCESS text of a grant or a send |
 | `${error}`, `${error[key]}` | in an `err` chain: `code`, `message`, `detail`, `action`, `path` |
-| `${ticket}`, `${ticket[key]}` | this consumption: `id`, `service`, `owner`, `consume_id`, `timestamp`, `hash` |
+| `${ticket}`, `${ticket[key]}` | this consumption: `id`, `service`, `owner`, `consume_id`, `timestamp`, `hash`; `${ticket[now]}` is the time the value is filled in, in milliseconds |
 | `${CLIENT_SECRET}` | reserved: see below |
 
 Registration refuses anything else inside `${ }` (`${id}`, `${ip[x]}`, `${placeholder}`, `${[ip]}`), and a reference that can never resolve where it is written (`${response}` outside a Then chain, `${error}` outside an `err` chain), with `INVALID_PARAMETER` and a message that lists the valid forms. A reference that does not resolve when the action runs fails the action before it does anything: `PATH_NOT_FOUND`, `PLACEHOLDER_MISSING`, or `AUTH_REQUIRED` for `${user}` on a request that is not signed in. See [Templating](/tickets/conditions.md#templating).

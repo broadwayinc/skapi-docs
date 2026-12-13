@@ -167,7 +167,7 @@ Every value the actions fill in is a reference inside `${ }`, and everything out
 - `"signed": "${timestamp}.${body}"` rebuilds the text the provider signed.
 - `"timestamp": "${timestamp}"` refuses an event more than 300 seconds (the default `tolerance`) away from now, so a captured request cannot be replayed later.
 
-These `${timestamp}`, `${signature}` and `${body}` are the signature's own tokens, not references. `algorithm` and `encoding` are left at their defaults, SHA-256 and hex. If your provider lays the header out differently or signs other bytes, change these fields to match its documentation; [Describing a sender](/tickets/conditions.md#describing-a-sender) shows other common shapes. Save the signing secret as a [Secret Key](/api-bridge/client-secret-request.md#registering-secret-keys) named `payment_webhook`; `"secretName": "payment_webhook"` is that **name**. Skapi recomputes the HMAC over the raw body and compares in constant time. Without this condition, anyone who knows the URL could post a fake event and run your actions.
+These `${timestamp}`, `${signature}` and `${body}` are the signature's own tokens, not references. `algorithm` and `encoding` are left at their defaults, SHA-256 and hex. If your provider lays the header out differently or signs other bytes, change these fields to match its documentation; [Describing a sender](/tickets/conditions.md#describing-a-sender) shows other common shapes. Save the signing secret as a [Secret Key](/api-bridge/client-secret-request.md#registering-secret-keys) named `payment_webhook`; `"secretName": "payment_webhook"` is that **name**. Give that key the **Destinations** `https://never.invalid`, an address that receives nothing: `forwardRequest()` can send a Secret Key to its Destinations, and to any URL when it has none, so anyone who can call `forwardRequest()` with it could learn the signing secret and forge events. The signature check does not read Destinations, so the ticket still verifies. Skapi recomputes the HMAC over the raw body and compares in constant time. Without this condition, anyone who knows the URL could post a fake event and run your actions.
 
 `{ "key": "type", "operator": "=", "value": "payment.completed" }`. `type` is a top-level key of the event. Any other event type fails here with `CONDITION_FAILED` and `detail: { field: "body", keys: ["type"] }`, answered 200 because of `return200`, and logged, because it carried a valid signature and so came from your provider.
 
@@ -555,7 +555,7 @@ and the service's API answers `GET https://api.example.com/v1/orders/ord_8Kq2` w
 
 Save two [Secret Keys](/api-bridge/client-secret-request.md#registering-secret-keys): the service's webhook signing secret as `orders_webhook`, and your API key for the service as `orders_api_key`. Both must exist when you register, or registration names the one that is missing.
 
-Give `orders_api_key` the **Destinations** `https://api.example.com/v1/orders`. The `req` that carries it may then only call that API, and a call anywhere else fails with `REQUEST_FAILED` and `detail: { "reason": "refused_address" }` before anything is sent. The signing secret needs none: it is only read to verify the signature and is never sent.
+Give `orders_api_key` the **Destinations** `https://api.example.com/v1/orders`. The `req` that carries it may then only call that API, and a call anywhere else fails with `REQUEST_FAILED` and `detail: { "reason": "refused_address" }` before anything is sent. Give `orders_webhook` the **Destinations** `https://never.invalid`, an address that receives nothing. The ticket never sends it, but it is a Secret Key like any other: `forwardRequest()` can send it to its Destinations, and to any URL when it has none, so anyone who can call `forwardRequest()` with it could learn it and forge events. The signature check does not read Destinations, so the ticket still verifies.
 
 ### The condition
 
@@ -735,7 +735,7 @@ The second ticket:
 
 ### Before you register
 
-- Two [custom e-mail templates](/email/email-templates.md#custom-e-mails), and the project's email alias. The confirmation template holds a `${link}` placeholder and nothing of value. The other one is the real e-mail, with the discount code in it. Their template IDs go in the two `mail` actions.
+- Two [custom e-mail templates](/email/email-templates.md#custom-e-mails), and the project's email alias. The confirmation template holds a link whose URL is `https://link.skapi.com`, and nothing of value. The `link` key of the action's `placeholders` replaces that URL; a `${link}` written in the template stays as written. The other one is the real e-mail, with the discount code in it. Their template IDs go in the two `mail` actions.
 - An account with your bot-check provider, the service whose widget tells people from scripts. Save the secret it gives you as a Secret Key named `bot_check_secret`, and give that key the provider's verify URL as its only Destination.
 - This example writes the provider's verify URL as `https://captcha.example.com/verify`, sends it `{ "secret": ..., "response": ... }` as JSON, and reads `{ "success": true }` from its answer. Use your provider's own URL and field names. Without the `Content-Type` header the body goes out form-encoded, which is what some providers take.
 - A page of your own that the link in the e-mail opens, `https://www.example.com/confirm.html` here.
@@ -750,7 +750,7 @@ The `req` is the bot check, and it is the **first** action: nothing is stored an
 
 `"table": { "name": "mail_pending", "access_group": "admin" }`. The `pstr` stores the address in an admin table, which no visitor and no user of your app below admin can read or post into.
 
-The `mail` in the `pstr`'s Then chain sends the confirmation template to `${body[email]}`. Its `link` placeholder ends in `${response[record_id]}`, the ID of the record just posted. This is the one e-mail that goes to an address the caller chose, which is why its template must hold nothing of value: a stranger who gets it loses nothing, and every one of them costs the sender a solved bot check.
+The `mail` in the `pstr`'s Then chain sends the confirmation template to `${body[email]}`. Its `link` placeholder, the URL that replaces `https://link.skapi.com` in the template, ends in `${response[record_id]}`, the ID of the record just posted. This is the one e-mail that goes to an address the caller chose, which is why its template must hold nothing of value: a stranger who gets it loses nothing, and every one of them costs the sender a solved bot check.
 
 The ticket has no Respond, so the caller is answered with the receipt, which does not hold the record ID. The only way to learn the ID is to read the e-mail.
 

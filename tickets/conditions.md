@@ -13,7 +13,7 @@ The condition is one object. Every key is optional, and an empty condition passe
     ip?:         { operator, value: string | string[] },
     user_agent?: { operator, value: string | string[] },
     headers?: [ { key, operator, value } ],                                  // key = header name, matched case-insensitively
-    data?:    [ { key, operator?, value?, setValueWhenMatch?, placeholder? } ], // rows against the POST body; key = a path in it
+    body?:    [ { key, operator?, value?, setValueWhenMatch?, placeholder? } ], // rows against the POST body; key = a path in it ("data" is the old name, still accepted)
     params?:  [ { key, operator?, value?, setValueWhenMatch?, placeholder? } ], // rows against the query string, on GET and POST
     user?:    [ { key, operator, value } ],                                  // consumeTicket() with auth: true only: the consumer's attributes
     record_access?: string               // consumeTicket() with auth: true only: a record the consumer must own or have been granted
@@ -370,7 +370,9 @@ Public-key signatures (RSA, ECDSA, Ed25519) are not supported: this condition on
 
 ### Where a signature secret may be sent
 
-Nowhere. The verifier reads the signature secret on the server and nothing puts it into a request, so its **Destinations** do not restrict what the ticket calls. Each call a ticket makes is held only to the Destinations of the Secret Key that call carries itself, named by a `req` action's `secretName`. See [Sending a Secret Key](/tickets/actions.md#sending-a-secret-key).
+The ticket never sends it: the verifier reads the signature secret on the server, so its **Destinations** do not restrict what the ticket calls. Each call a ticket makes is held only to the Destinations of the Secret Key that call carries itself, named by a `req` action's `secretName`. See [Sending a Secret Key](/tickets/actions.md#sending-a-secret-key).
+
+The signing secret is still a [Secret Key](/api-bridge/client-secret-request.md#registering-secret-keys) like any other: `forwardRequest()` can send it to its Destinations, and to any URL when it has none, so anyone who can call `forwardRequest()` with it could learn it and forge events. Give it a Destination that receives nothing, such as `https://never.invalid`. The signature check does not read Destinations, so the ticket still verifies.
 
 :::warning
 `headers`, `ip` and `user_agent` rows are **not authentication**. Anyone can send any header, and addresses and user agents are trivially forged or shared. Use them to filter noise. Use `signature`, or `consumeTicket()` with `auth: true` and `user` rows, to decide who gets to run your actions.
@@ -408,7 +410,7 @@ A mismatch is `CONDITION_FAILED` with `field` set to `"ip"`, `"user_agent"` or `
 
 `body` rows read the POST body and `params` rows read the query string. The query string is read on **both** methods, so a POST ticket can check a token or an id in its URL as well as its body.
 
-A GET request has no body. Registering `body` rows on a ticket whose `method` is `GET` is refused with `"condition.body": a GET request has no body. Use "params" for the query string.`, and on a ticket that allows both methods, the body of a GET request is `{}`, so every `data` key fails for it.
+A GET request has no body. Registering `body` rows on a ticket whose `method` is `GET` is refused with `"condition.body": a GET request has no body. Use "params" for the query string.`, and on a ticket that allows both methods, the body of a GET request is `{}`, so every `body` row fails for it.
 
 A row's `key` is a **path** into that data, written without `${ }`: `id` is the body's `id`, and `order[id]` the body's `order.id` (see [Row Keys](#row-keys)). It is never templated, and neither is its `value`, which is a literal. A key that is not a path is refused when you register.
 
@@ -724,12 +726,12 @@ On the dashboard you rarely type one yourself: the **`${ }`** button next to an 
 | `${record_access}` | the record id the condition's [`record_access`](#record-access) names. `consumeTicket()` with `auth: true` only |
 | `${response}`, `${response[key]}` | the answer of the enclosing action: the record a `pstr` posted, the records a `getr` read (`${response[list][0][record_id]}`), the response of a `req` (`${response[status]}`, `${response[headers][content-type]}`, `${response[body][key]}`), the SUCCESS text of a grant or a send. Only in that action's Then chain (`actions`). See [Then on every action](/tickets/actions.md#then-on-every-action) |
 | `${error}`, `${error[key]}` | in an `err` chain, the failure it handles: `code`, `message`, `detail`, `action`, `path`. See [Error chains](/tickets/actions.md#error-chains-with-error) |
-| `${ticket}`, `${ticket[key]}` | this consumption: `id`, `service`, `owner`, `consume_id`, `timestamp` and `hash`. `timestamp` is the time the call arrived, in milliseconds; in a run that goes on later (after a Respond, or after waiting in line) it is still that call's time, not the time the run started |
+| `${ticket}`, `${ticket[key]}` | this consumption: `id`, `service`, `owner`, `consume_id`, `timestamp` and `hash`. `timestamp` is the time the call arrived, in milliseconds; in a run that goes on later (after a Respond, or after waiting in line) it is still that call's time, not the time the run started. `${ticket[now]}` is the time the value is filled in, in milliseconds: when the action that reads it runs, so in a run that goes on later it is that run's own time |
 | `${CLIENT_SECRET}` | reserved: the value of a Secret Key, only in the `headers`, `data` and `params` values of a `req` action that names a `secretName`. See [Sending a Secret Key](/tickets/actions.md#sending-a-secret-key) |
 
 `${body}` is always the request the ticket received, at every depth: in a `req` action's nested actions and in `err` chains as well. The answer of a `req` is `${response}`.
 
-The root always comes first. A body with a `data` key of its own, as many webhook events have (`{ "data": { "object": { "id": "evt_1" } } }`), reads as `${body[data][object][id]}`: the first `data` is the root, the second is the body's key.
+The root always comes first. A body with a `data` key of its own, as many webhook events have (`{ "data": { "object": { "id": "evt_1" } } }`), reads as `${body[data][object][id]}`: `body` is the root, `data` is the body's own key.
 
 ### How a value is filled in
 

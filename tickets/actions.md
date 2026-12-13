@@ -66,6 +66,7 @@ There is no rollback. When the second action fails, the record the first one pos
 - At most **50 actions** in the whole tree of a ticket, error chains and nested chains included, nested at most **8** deep. The dashboard enforces both while you edit.
 - The whole consumption must finish within **25 seconds** of the request. Before each action and each HTTP call the engine checks what is left; when the budget is gone, the consumption fails with `TIMEOUT` for the action about to run, that action's `err` chain is skipped, and the failure is logged.
 - Each HTTP call of a `req` action has a **10 second** timeout, answered as `REQUEST_FAILED` with `reason: "timeout"`.
+- A `req` that calls a ticket waits until that ticket answers: at the end of its run, or at a Respond. Past the 10 seconds the calling action fails with `REQUEST_FAILED` and `reason: "timeout"`, while the called ticket keeps running.
 
 ## What is Templated
 
@@ -338,7 +339,7 @@ Reads records from the project's database, the way [`getRecords()`](/api-referen
     };
     tag?: string;
     limit?: number;                           // how many records at most; default 50
-    ascending?: boolean;                      // the order, as in getRecords()
+    ascending?: boolean;                      // the order, as in getRecords(): with an index, by the index value; false reverses it
     startKey?: { [key: string]: any };        // the startKey of an earlier answer: read the page after it
     user_id?: string;                         // a user ID: read as this user. Absent: the project owner
     actions?: TicketAction[];                 // the Then chain: reads the answer as ${response}
@@ -352,7 +353,7 @@ The query is written the way `getRecords()` takes it, with the keys of its secon
 
 - **Which records.** At least one of `record_id`, `unique_id`, `table` and `reference`; registration refuses an action with none, with `"actions[0].exe" needs at least one of "record_id", "unique_id", "table" or "reference".`, and when references leave all four empty the action fails with `ACTION_FAILED` and `Nothing to read: "record_id", "unique_id", "table" and "reference" are all empty once their references are filled in.` `record_id` or `unique_id` reads one record. `record_id` also finds a record by its unique ID, so when the value comes from the request on an open endpoint, a caller who can guess a unique ID reaches that record: check more than the table in the Then chain. `table` lists a table, as `{ "name": "orders", "access_group": "admin" }` or a plain name such as `"orders"`, which is read as `{ "name": "orders" }`; unlike a `pstr`, no access group is filled in for you. `reference` lists the records that reference a record. See [Fetching Records](/database/fetch.md) and [Referencing](/database/referencing.md).
 - **Narrowing a table.** `index` and `tag` work as in `getRecords()`, and both need the table's `name` and `access_group`. See [Indexing](/database/indexing.md) and [Tags](/database/tags.md).
-- **How many.** `limit`, `ascending` and `startKey`, as in [`FetchOptions`](/api-reference/data-types/README.md#fetchoptions).
+- **How many.** `limit`, `ascending` and `startKey`, as in [`FetchOptions`](/api-reference/data-types/README.md#fetchoptions). With an `index`, the records come in the order of the index value, lowest first; `ascending: false` reverses it.
 - **Who reads.** `user_id`, a user ID or a reference that gives one; see [Who reads the records](#who-reads-the-records).
 - **Then.** `actions`, a chain run after the read, reading the answer as `${response}`.
 
@@ -650,7 +651,7 @@ Sends one e-mail from the project's email alias: the custom template `template` 
 - **`template`** is the template ID, written out, never a reference, and the template must be on the Custom tab when the ticket is registered; otherwise registration is refused with `"actions[0].exe.template": no custom e-mail template with this ID. Send the template to the Custom address on the Automated Emails page first; its ID is in the reply and on the Custom tab.` A template deleted after registration fails the action with `ACTION_FAILED` when it runs.
 - **`to`** is templated and must be one e-mail address once filled in; anything else fails the action with `ACTION_FAILED`.
 - **`user_id`** is templated and names a user of this project in place of an address; see [Sending to a user](#sending-to-a-user).
-- **`placeholders`** fills the template's own placeholders: a key is a placeholder's name as written in the template without `${ }`, and its value is templated. `${service_name}` and `${email}`, the recipient, are filled in by default, and with `user_id` so is `${name}`, the user's name. A key of the same name overrides them. Up to 30, names of letters, digits and `_`, values text, numbers or booleans. A value is inserted as text, never as markup.
+- **`placeholders`** fills the template's own placeholders: a key is a placeholder's name as written in the template without `${ }`, and its value is templated. `${service_name}` and `${email}`, the recipient, are filled in by default, and with `user_id` so is `${name}`, the user's name. A key of the same name overrides them. The key `link` is the exception to the naming: its value replaces the link placeholder `https://link.skapi.com` wherever the template has it (as a link's URL or as text), and a `${link}` in the template stays as written. Up to 30, names of letters, digits and `_`, values text, numbers or booleans. A value is inserted as text, never as markup.
 - Counts as **one e-mail send** of the project's month, like a newsletter to one subscriber: the plan's monthly sends, the Trial owner cap and the complaint shutoff apply, and a refusal fails the action with `QUOTA_EXCEEDED` (`detail: { "field": "emlsd" }`), its `err` chain running. See [Sending limits](/email/newsletters.md#sending-limits).
 - Once the e-mail is queued the action is done: should counting the send fail afterwards, the action still answers SUCCESS, its log row carries a `warning`, and Skapi is told. A retry never sends an e-mail twice.
 

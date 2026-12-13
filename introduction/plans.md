@@ -22,7 +22,7 @@ The limits below are per project.
 One Trial limit is counted per owner rather than per project: across every Trial project one owner has, 200 newsletter mails per calendar month, on top of each project's own 50.
 Standard and Premium are always counted per project and have no owner cap.
 
-E-mail sends are the mails a project chooses to send: every recipient of a newsletter, and every invitation e-mail sent or resent to a user. Automated mail, such as the signup confirmation, is not counted. See [Sending Newsletters](/email/newsletters.md#sending-limits) and [Inviting Users](/admin/invite.md).
+E-mail sends are the mails a project chooses to send: every recipient of a newsletter, every invitation e-mail sent or resent to a user, every e-mail a ticket's Send e-mail action sends, and every subscriber a ticket's Send newsletter action reaches. They all count toward the same monthly figure; on Trial and Standard they stop together at the limit. Automated mail, such as the signup confirmation, is not counted. See [Sending Newsletters](/email/newsletters.md#sending-limits) and [Inviting Users](/admin/invite.md).
 
 File storage is one pooled figure covering your web hosting, your record file attachments and your AI indexed files.
 

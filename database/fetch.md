@@ -136,6 +136,8 @@ This allows you to retrieve results in batches until the end of the list is reac
 By default, the database fetch the data in ascending order.
 If set to `false`, list of data can be fetched in descending order
 
+With an `index` in the query, the records come in the order of the index value, lowest first. `ascending: false` reverses that order, so `limit: 1` with `ascending: false` reads the record with the highest index value that meets the condition.
+
 For example, let's say there is millions of record in the database table 'my_collection'.
 We can fetch the first 100 data, then paginate to the next 100 data by setting `fetchOptions.fetchMore` to `true`.
 
