@@ -308,6 +308,7 @@ On the open endpoints the consumer is identified by IP address and user agent. O
 
 - **The body.** A POST body is parsed as JSON. A body that is not JSON is kept as its text, so no row key finds anything in it, but an action can still read the whole text as `${body}`. A GET has no body, and reads it as `{}`. `body` rows read the body, and actions read it as `${body}` or `${body[key]}`.
 - **The query string**, on both methods. Each value is JSON-parsed on its own when it parses (`1` becomes the number `1`, `true` becomes `true`, `{"a":1}` becomes an object), otherwise it stays a string: `?code=LAUNCH24&qty=2` is read as `{ "code": "LAUNCH24", "qty": 2 }`. A request without a query string reads it as `{}`. `params` rows read the query string, and actions read it as `${params}` or `${params[key]}`.
+- **Parsed once, for you.** The body and each query string value are parsed before anything reads them, as are the response body of a `request` action and the answers of the record actions. Text inside a parsed value stays text. See [JSON parsed for you](/tickets/conditions.md#json-parsed-for-you).
 - **The caller**: its headers, IP address, user agent and method, and on `consumeTicket()` with `auth: true` the user. See [References](/tickets/conditions.md#references). What the SDK itself puts in a request is listed under [What `consumeTicket()` sends](#what-consumeticket-sends).
 
 A GET ticket's data is its query string: use `params` rows and `${params[...]}` there.

@@ -803,7 +803,7 @@ Turns one value into another form: base64 text, the text a base64 value holds, t
 | `base64url` | the same in the URL-safe alphabet (`-` and `_` instead of `+` and `/`), without padding. |
 | `text_from_base64` | the text a base64 value holds. The padding may be left out, and spaces and line breaks are ignored. The decoded bytes must be UTF-8 text. |
 | `text_from_base64url` | the same for the URL-safe alphabet. Padding is accepted too. |
-| `value_from_json` | the value a JSON text holds: an object, a list, text, a number, `true`, `false` or `null`. The value must be text. |
+| `value_from_json` | the value a JSON text holds: an object, a list, text, a number, `true`, `false` or `null`. Only text is parsed: a value that is already parsed (an object, a list, a number, `true`, `false` or `null`), such as `${body}` or `${response[body]}`, is answered as it is. See [JSON parsed for you](/tickets/conditions.md#json-parsed-for-you). |
 | `json_text` | the value as compact JSON text, with no spaces between items. Text becomes a quoted JSON string. |
 
 A value that cannot be converted fails the action with `ACTION_FAILED` and code `INVALID_PARAMETER`, and the action is never retried, since the same value fails the same way. The message names the conversion and says what was wrong, but never shows the value, which may be private:
@@ -813,7 +813,6 @@ Convert "text_from_base64": the value is not base64.
 Convert "text_from_base64": the decoded value is not UTF-8 text.
 Convert "text_from_base64": the value is not text, so it is not base64.
 Convert "value_from_json": the value is not JSON text.
-Convert "value_from_json": the value is not text: it is already a JSON value, so there is nothing to parse.
 Convert "value_from_json": the JSON text is nested too deeply to read.
 Convert "base64": the value holds characters that cannot be written as UTF-8 text.
 ```
@@ -986,7 +985,7 @@ What a Then chain reads as `${response}`, and what a Check answer in it checks, 
 { "status": 200, "headers": { "content-type": "application/json" }, "body": { "status": "ok", "shipment": { "id": "shp_9x4c" } } }
 ```
 
-**A converted value** (`convert`): text for every conversion but `value_from_json`, whose answer is the value the JSON text holds, so `${response[category]}` reads a field of a parsed object. See [`convert`](#conv-convert-a-value).
+**A converted value** (`convert`): text for every conversion but `value_from_json`, whose answer is the value the JSON text holds (or the value itself, when it was already parsed), so `${response[category]}` reads a field of a parsed object. See [`convert`](#conv-convert-a-value).
 
 **A grant or a send** (`set_access_group`, `grant_record_access`, `send_email`, `send_newsletter`, `send_notification`): one line of text, so `${response}` is that text and a Check answer row reads it with the empty key, as in `{ "key": "", "operator": ">=", "value": "SUCCESS" }`.
 

@@ -763,6 +763,21 @@ On the dashboard you rarely type one yourself: the **`${ }`** button next to an 
 
 The root always comes first. A body with a `data` key of its own, as many webhook events have (`{ "data": { "object": { "id": "evt_1" } } }`), reads as `${body[data][object][id]}`: `body` is the root, `data` is the body's own key.
 
+### JSON parsed for you {#json-parsed-for-you}
+
+Four values are JSON-parsed for you before any row or action reads them. Each is parsed when it is JSON text, and kept as its text when it is not, without an error:
+
+| value | reads as |
+|---|---|
+| the request body, `${body}` | the parsed JSON of a POST body, or its text when it is not JSON. `{}` on a GET |
+| each query string value, `${params[key]}` | the value parsed on its own: `?qty=2` reads `2`, a number, and `?code=LAUNCH24` reads `"LAUNCH24"` |
+| the response body of a [`request`](/tickets/actions.md#req-http-request-with-its-own-condition-and-chain), `${response[body]}` | the parsed JSON of the answer, or its text when it is not JSON |
+| the answer of [`post_record`](/tickets/actions.md#pstr-post-a-record), [`get_records`](/tickets/actions.md#getr-read-records) and [`grant_record_access`](/tickets/actions.md#acsr-grant-private-access-to-a-record), `${response}` | the parsed answer: the record posted, the records read, the SUCCESS text of the grant |
+
+Parsing happens once, on the value as a whole. Text **inside** a parsed value stays text: when a body field or a response field holds JSON as a string, as the answer of an AI model often does (`{ "text": "{\"category\": \"billing\"}" }`), `${response[body][text]}` is that string. Parse it with a [`convert`](/tickets/actions.md#conv-convert-a-value) to `value_from_json`, then read its fields as `${response[category]}`.
+
+A `value_from_json` convert only parses text. A value that is already parsed, such as `${body}`, `${body[order]}` or `${response[body]}` of a JSON answer, is answered as it is, never parsed again, so a convert placed on one changes nothing and does not fail.
+
 ### How a value is filled in
 
 1. A string that is **exactly one** `${...}` becomes the value **with its type kept**: a number, a boolean, an object, a list or `null`.
