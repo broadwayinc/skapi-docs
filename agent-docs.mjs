@@ -47,7 +47,7 @@ const FULL_FILE = 'SKAPI-FULL.md';
 /** Written by earlier versions of this script; removed so a stale copy is never served. */
 const RETIRED_FILES = ['skapi-docs.md', 'skapi-types.md', 'SKAPI-full.md'];
 const PROMPT_MAX_BYTES = 30000;
-const DEMO_BASE = 'https://cdn.broadwayinc.com/temp/v10/';
+const DEMO_BASE = 'https://cdn.broadwayinc.com/temp/v11/';
 const PROMPT_DOWNLOADS = './.vitepress/theme/AgentPromptDownloads.vue';
 
 /* ────────────────────────────── the sidebar as lists ────────────────────────────── */
