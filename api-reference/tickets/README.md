@@ -441,6 +441,15 @@ type TicketAction =
         err?: TicketAction[];
     }
     | {
+        act: 'calculate' | 'calc'; // Calculate: arithmetic on numbers, number text and dates. Answers { result: number }, read as ${response[result]} in its Then chain; a Check answer row on the key "result" compares it as a number. Values are read loosely: numbers; true and false as 1 and 0; null and empty text as 0; text holding a number ("42", " -3.5 ", "1e3", "1,234.50"); an ISO 8601 date or time as milliseconds since the epoch (UTC when it names no zone). A list is spread into its members. Decimal arithmetic; a whole result is a whole number. A value it cannot read, a division by zero or a result too large fails the action with ACTION_FAILED (detail code INVALID_PARAMETER); the message names the value's place (values[1]), never the value. Never retried.
+        exe: {
+            op: 'add' | 'subtract' | 'multiply' | 'divide' | 'remainder' | 'min' | 'max' | 'abs' | 'round' | 'floor' | 'ceil'; // Literal. subtract and divide: the first value with each of the others. remainder: with the sign of the first value. abs, floor, ceil: one value. round: a value and, if you like, the decimal places (negative for tens, hundreds); halves away from zero. Registration also takes + - * / % sum mod modulo minimum maximum ceiling and stores the name.
+            values: any; // A list of values, or one value; templated. A value that is one whole reference keeps its type, and a list is spread. A value written out must read as a number when the ticket is registered.
+            actions?: TicketAction[]; // The Then chain. Reads { result } as ${response}.
+        };
+        err?: TicketAction[];
+    }
+    | {
         act: 'respond' | 'resp'; // Respond: answer the caller now, then stop or go on. One per run.
         exe: {
             status?: number | string; // 100 to 599, or a reference. Default 200. An error status is an answer, not a failure.
@@ -470,7 +479,7 @@ Every string value of `exe` is templated right before the action runs (for `requ
 | `${user}`, `${user[key]}` | the consumer's attributes. `consumeTicket()` with `auth: true` only |
 | `${ip}`, `${user_agent}`, `${method}` | the caller's IP address, user agent and HTTP method |
 | `${record_access}` | the record id the condition's `record_access` names. `consumeTicket()` with `auth: true` only |
-| `${response}`, `${response[key]}` | the answer of the enclosing action, in its Then chain (`actions`) only: the record a `post_record` posted, the records a `get_records` read (`list`, `endOfList`, `startKey`), the response of a `request` (`status`, `headers`, `body`), the converted value of a `convert`, the SUCCESS text of a grant or a send |
+| `${response}`, `${response[key]}` | the answer of the enclosing action, in its Then chain (`actions`) only: the record a `post_record` posted, the records a `get_records` read (`list`, `endOfList`, `startKey`), the response of a `request` (`status`, `headers`, `body`), the converted value of a `convert`, the `{ result }` of a `calculate`, the SUCCESS text of a grant or a send |
 | `${error}`, `${error[key]}` | in an `err` chain: `code`, `message`, `detail`, `action`, `path` |
 | `${ticket}`, `${ticket[key]}` | this consumption: `id`, `service`, `owner`, `consume_id`, `timestamp`, `hash`; `${ticket[now]}` is the time the value is filled in, in milliseconds |
 | `${CLIENT_SECRET}` | reserved: see below |
@@ -510,7 +519,7 @@ type TicketError = {
     message: string; // Human readable, one sentence.
     stage: 'ticket' | 'condition' | 'action';
     action?: { // Only when stage is 'action'.
-        act: 'acsg' | 'acsr' | 'pstr' | 'getr' | 'req' | 'mail' | 'nlsd' | 'push' | 'conv' | 'resp' | 'cond'; // The short code, as stored.
+        act: 'acsg' | 'acsr' | 'pstr' | 'getr' | 'req' | 'mail' | 'nlsd' | 'push' | 'conv' | 'calc' | 'resp' | 'cond'; // The short code, as stored.
         path: string; // The failed action's place in the ticket, such as "actions[1].err[0]".
     };
     detail?: { [key: string]: any }; // Code specific, such as { field, keys } on CONDITION_FAILED, { status, body } or { reason } on REQUEST_FAILED, and { concurrency, running, waiting, self_calling } on TICKET_BUSY. See the error table.

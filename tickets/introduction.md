@@ -212,6 +212,7 @@ type Action =
   | { act: "send_newsletter" | "nlsd"; exe: { group: "public" | "authorized" | number | string; newsletter: string } & Then; err?: Action[]; retry?: boolean } // send a stored newsletter
   | { act: "send_notification" | "push"; exe: { user_id: string | string[]; title: string; body: string } & Then; err?: Action[]; retry?: boolean } // send a push notification to users
   | { act: "convert" | "conv"; exe: { value: any; to: "base64" | "base64url" | "text_from_base64" | "text_from_base64url" | "value_from_json" | "json_text" } & Then; err?: Action[] } // convert a value to or from base64 or JSON text
+  | { act: "calculate" | "calc"; exe: { op: "add" | "subtract" | "multiply" | "divide" | "remainder" | "min" | "max" | "abs" | "round" | "floor" | "ceil"; values: any } & Then; err?: Action[] } // calculate with numbers, number text and dates
   | { act: "respond" | "resp"; exe: Respond; err?: Action[] }    // answer the caller now, then stop or go on later
   | { act: "check_answer" | "cond"; exe: CheckAnswer; err?: Action[] }; // a check on the enclosing action's answer, inside a Then chain only
 

@@ -4,14 +4,14 @@ Actions are what a ticket does once its condition passes. A ticket holds an orde
 
 ```ts
 Action = {
-  act: "set_access_group" | "grant_record_access" | "post_record" | "get_records" | "request" | "send_email" | "send_newsletter" | "send_notification" | "convert" | "respond" | "check_answer", // or the short code
+  act: "set_access_group" | "grant_record_access" | "post_record" | "get_records" | "request" | "send_email" | "send_newsletter" | "send_notification" | "convert" | "calculate" | "respond" | "check_answer", // or the short code
   exe: { ... },            // parameters, templated
   err?: Action[],          // error chain
-  retry?: boolean          // try again on a failure (every action but conv, resp and cond)
+  retry?: boolean          // try again on a failure (every action but conv, calc, resp and cond)
 }
 ```
 
-There are eleven actions:
+There are twelve actions:
 
 | `act` | short code | does | answers |
 |---|---|---|---|
@@ -24,26 +24,27 @@ There are eleven actions:
 | `send_newsletter` | `nlsd` | send a stored newsletter to a group | the SUCCESS text of the send |
 | `send_notification` | `push` | send a push notification to users | the SUCCESS text of the send |
 | `convert` | `conv` | convert a value to or from base64 or JSON text | the converted value |
+| `calculate` | `calc` | calculate with numbers, number text and dates | the result: `{ result }` |
 | `respond` | `resp` | answer the caller now, then stop or go on later | |
 | `check_answer` | `cond` | Check answer: rows on the enclosing action's answer | |
 
 `act` takes the readable name or the short code: both spellings are accepted, also mixed in one ticket, and a ticket saved with short codes keeps working. The stored ticket keeps the short code, and the dashboard and the MCP server show the readable name. Only the dashboard and the MCP server accept the readable names: anything that talks to the backend directly reads and writes the short codes, and [`getTickets()`](/api-reference/tickets/README.md#gettickets), the [log](/tickets/errors.md#the-log-row) and the `action.act` of an [error body](/tickets/errors.md#the-error-body) give back the short code.
 
-Every action that answers something can run a **Then chain** on that answer, and a Check answer placed in it checks the answer; see [Then on every action](#then-on-every-action).
+Every action that answers something can run a **Then chain** on that answer. Inside the Then chain, `${response}` is the response of the call the Then chain belongs to, and a Check answer placed in it checks that response; see [Then on every action](#then-on-every-action).
 
 ## Actions in the Dashboard
 
 The **Actions** section of a ticket is the chain as cards, one per action, in the order they run.
 
-![The Actions section of a ticket: a Post record card with its fields, and its open Then chain holding a Check answer card whose Answer row captures the posted record's id as ORDER_RECORD, and a Set access group card with Retry under it](/screenshots/tickets-actions.webp)
+![The Actions section of a ticket: a Post record card with its fields, and its open Then chain holding a Check answer card whose Response row captures the posted record's id as ORDER_RECORD, and a Set access group card with Retry under it](/screenshots/tickets-actions.webp)
 
 *The first action of a payment webhook's chain. It posts the order; in its Then chain a Check answer reads the record posted and captures its id, and a Set access group lifts the buyer's access group.*
 
-- The select at the top of a card picks the action: **Post record** (`post_record`), **Read records** (`get_records`), **HTTP request** (`request`), **Set access group** (`set_access_group`), **Grant record access** (`grant_record_access`), **Send e-mail** (`send_email`), **Send newsletter** (`send_newsletter`), **Send notification** (`send_notification`), **Convert** (`convert`), **Respond** (`respond`) or **Check answer** (`check_answer`). The arrows reorder cards, the cross removes one, and **+ Add action** appends one. The label on the card, such as `actions[0]`, is the path the log and the error body use for it.
+- The select at the top of a card picks the action: **Post record** (`post_record`), **Read records** (`get_records`), **HTTP request** (`request`), **Set access group** (`set_access_group`), **Grant record access** (`grant_record_access`), **Send e-mail** (`send_email`), **Send newsletter** (`send_newsletter`), **Send notification** (`send_notification`), **Convert** (`convert`), **Calculate** (`calculate`), **Respond** (`respond`) or **Check answer** (`check_answer`). The arrows reorder cards, the cross removes one, and **+ Add action** appends one. The label on the card, such as `actions[0]`, is the path the log and the error body use for it.
 - Each field is one key of `exe`. The **${ }** button next to a field writes a reference for you, and **[Show every reference]** at the top of the section lists every root and what it reads.
 - **[Show advanced (JSON)]** holds the keys a card groups together, such as a `post_record`'s reference, readonly, source and subscription. **[Show other fields (JSON)]** holds keys the card has no control for; they are merged into the action on save.
-- **[Show then]** on every card but a Respond's and a Check answer's holds the card's Then chain, which reads the answer as `${response[...]}`. To check the answer, add a **Check answer** card inside it: one list of **Answer** rows, keys paths in the answer.
-- **Retry** on the cards of the actions that can be tried again (all but Convert, Respond and Check answer) is `retry: true`: the action is tried again on a failure.
+- **[Show then]** on every card but a Respond's and a Check answer's holds the card's Then chain, which reads the card's own response as `${response}` and `${response[...]}`. To check that response, add a **Check answer** card inside it: one list of **Response** rows, keys paths in the response.
+- **Retry** on the cards of the actions that can be tried again (all but Convert, Calculate, Respond and Check answer) is `retry: true`: the action is tried again on a failure.
 - **[Show on error]** opens the card's error chain, labelled **On error** with its level. It is a chain like any other, and its cards read the failure as `${error[...]}`.
 - The line under the section title counts the actions used of the fifty a ticket may hold, and nesting stops at eight levels.
 
@@ -51,7 +52,7 @@ The **Actions** section of a ticket is the chain as cards, one per action, in th
 
 A chain runs when its ticket is consumed, or, on a ticket with an [`event`](/tickets/conditions.md#event), a moment after each event that passes the condition. Everything on this page applies to both. In an event run `${body}` is the record or the user the event is about instead of a request body, nobody waits for an answer, so a Respond is only useful for its [`resume`](#after-the-answer-resume), and a ticket that runs when a record is created may not hold a `post_record` ([What registration refuses](/tickets/conditions.md#what-registration-refuses-next-to-an-event)).
 
-Actions run in order. Each action but `respond` and `check_answer` produces an **answer**, read inside that action's own Then chain as `${response}` and `${response[...]}`, or captured into a placeholder by a Check answer placed there ([Then on every action](#then-on-every-action)). When the chain ends, the consumer is answered the receipt, unless a [Respond](#resp-answer-the-caller) action answered earlier.
+Actions run in order. Each action but `respond` and `check_answer` produces an **answer**, its response, read inside that action's own Then chain as `${response}` and `${response[...]}`, or captured into a placeholder by a Check answer placed there ([Then on every action](#then-on-every-action)). When the chain ends, the consumer is answered the receipt, unless a [Respond](#resp-answer-the-caller) action answered earlier.
 
 When an action raises, its `err` chain runs (with `${error[...]}` set, and `${body}` still the request the ticket received), and then the whole consumption **stops** and that error is answered. An `err` action that itself raises runs its own `err` chain and stops the error chain; the error originally reported is unchanged. Nothing is rolled back; an action with `retry` is [tried again](#retrying-an-action) first.
 
@@ -82,6 +83,7 @@ An action's parameters are templated right before it runs, by the rules in [Temp
 | `send_email` | `to`, `user_id`, `placeholders`, `in_reply_to`, `references` |
 | `send_notification` | `user_id`, `title`, `body` |
 | `convert` | `value`; `to` is written out |
+| `calculate` | `values`; `op` is written out |
 | `respond` | `status`, `body`, `resume` |
 | `send_newsletter` | nothing: the group and the newsletter ID are written out |
 | `check_answer` | nothing: its parts are rows, compared as written |
@@ -889,6 +891,157 @@ Some APIs want a value sent in base64. Here the request's `document` object is s
 
 The **Convert** card has **Convert to** and **Value**. The value's type is picked next to it: **Reference**, **Text**, **Number**, **Boolean**, **JSON** or **null**.
 
+## `calculate` (short code `calc`): calculate with numbers {#calc-calculate-with-numbers}
+
+```ts
+exe: {
+  op: "add" | "subtract" | "multiply" | "divide" | "remainder" | "min" | "max" | "abs" | "round" | "floor" | "ceil";  // written out
+  values: any;                                      // a list of values, or one value; templated
+  actions?: TicketAction[];                         // the Then chain, reading { result } as ${response}
+}
+```
+
+Does arithmetic on the values a ticket holds or reads: the time since a record was posted, a total from a price and a quantity, the biggest of a list. It answers `{ "result": <number> }`, which its Then chain reads as `${response[result]}`. A Check answer row with the key `result` compares it as a number, as in `{ "key": "result", "operator": "<=", "value": 2000 }`. (The empty key reads an answer as text, so a number answered on its own could not be compared as one; that is why the result sits under a key.)
+
+- **`op`** is written out, never a reference:
+
+| `op` | answers |
+|---|---|
+| `add` | the sum of the values; `0` when there are none |
+| `subtract` | the first value minus all the others |
+| `multiply` | the product of the values; `1` when there are none |
+| `divide` | the first value divided by all the others |
+| `remainder` | what is left after dividing the first value by the others, with the sign of the first value, as JavaScript's `%` gives it: `-7` and `3` answer `-1` |
+| `min`, `max` | the smallest or the largest value |
+| `abs` | one value without its sign |
+| `floor`, `ceil` | one value rounded down or up to a whole number: `-1.5` floors to `-2` |
+| `round` | one value rounded to a whole number, or to the number of decimal places the second value gives (`3.14159` and `2` answer `3.14`; `1234` and `-2` answer `1200`). Halves round away from zero: `2.5` is `3`, `-2.5` is `-3` |
+
+  Registration also takes `+`, `-`, `*`, `/`, `%`, `sum`, `mod`, `modulo`, `minimum`, `maximum` and `ceiling`, in any case, and stores the name: `"op": "-"` is saved as `"subtract"`.
+
+- **`values`** is a list of values, or one value. Each is written out or a reference, and a value that is one whole reference keeps its type ([What is Templated](#what-is-templated)). A list, written out or given by a reference, is spread into its members, so `{ "op": "add", "values": "${body[amounts]}" }` sums a list the request carries.
+
+### How values are read
+
+What a ticket reads comes in every shape (a webhook sends an amount as text, a form sends a number as text, a record holds a date), so each value is read loosely:
+
+| value | reads as |
+|---|---|
+| a number | itself |
+| `true`, `false` | `1`, `0` |
+| `null`, empty text | `0` |
+| text holding a number: `"42"`, `" -3.5 "`, `"1e3"`, `"1,234.50"` | that number (spaces around it are ignored, and commas between groups of three digits) |
+| an ISO 8601 date or time: `"2026-12-14"`, `"2026-12-14T10:30:00Z"`, `"2026-12-14 10:30:00.250+09:00"` | milliseconds since 1970-01-01 UTC, the unit of `${ticket[now]}` and of a record's `uploaded` (a time that names no zone is read as UTC) |
+| a list | each of its members, read the same way |
+| an object, or any other text | not a number: the action fails |
+
+The arithmetic is decimal, so `0.1` plus `0.2` is `0.3` and times in milliseconds stay exact. A whole result answers as a whole number (`5000`, not `5000.0`).
+
+### When it fails
+
+A value that cannot be read, a division by zero or a result too large fails the action with `ACTION_FAILED` and code `INVALID_PARAMETER`, and it is never retried, since the same values fail the same way. The message names the operation and where the value sits in `values`, but never shows the value, which may be private:
+
+```
+Calculate "add": values[1] is text that is not a number or a date.
+Calculate "add": values[0][2] is an object, not a number.
+Calculate "divide": cannot divide by zero.
+Calculate "abs": it takes one value, and was given 3.
+Calculate "round": it takes a value and, if you like, the number of decimal places, and was given 3.
+Calculate "min": it needs at least one value, and was given none.
+Calculate "multiply": the result is too large to be a number.
+```
+
+A place such as `values[0][2]` is inside a list a value gave: the third member of the first value. The `err` chain runs as it does for any action. Registration refuses `retry: true` (`"actions[0].retry": a Calculate cannot be retried.`), a missing `values` (`"actions[0].exe.values" is required: the values to calculate with, written out or as references.`), an `op` it does not know (`"actions[0].exe.op" should be one of add, subtract, multiply, divide, remainder, min, max, abs, round, floor, ceil.`), a value written out that does not read as a number (`"actions[0].exe.values[1]" is text that is not a number or a date.`) and any other key. How many values there are is checked when the ticket runs, since a reference can give a list.
+
+### Example: a race time the server checks
+
+A game that shows a leaderboard should not take a player's finish time on their word. The host's page calls a ticket when the race starts, which posts a record whose `uploaded` is the server's own time. When a player finishes, their page calls this ticket with `consumeTicket({ ticket_id: 'race-finish', method: 'POST', auth: true, data: { race, time } })`. It reads the start, works out how much time really passed on the server, and saves the result only when the reported time matches it (a 5 second countdown, and up to 2 seconds for the call to arrive):
+
+```json
+{
+  "condition": {
+    "body": [
+      { "key": "race", "operator": ">", "value": "", "placeholder": "RACE" },
+      { "key": "time", "operator": ">=", "value": 45000, "placeholder": "TIME" }
+    ]
+  },
+  "actions": [
+    {
+      "act": "get_records",
+      "exe": {
+        "table": { "name": "race_starts", "access_group": "admin" },
+        "index": { "name": "race", "value": "${placeholder[RACE]}" },
+        "limit": 1,
+        "actions": [
+          { "act": "check_answer", "exe": { "response": [
+            { "key": "list[0][record_id]", "operator": "!=", "value": null },
+            { "key": "list[0][uploaded]", "placeholder": "START" }
+          ] } },
+          {
+            "act": "calculate",
+            "exe": {
+              "op": "subtract",
+              "values": ["${ticket[now]}", "${placeholder[START]}", 5000, "${placeholder[TIME]}"],
+              "actions": [
+                { "act": "check_answer", "exe": { "response": [{ "key": "result", "operator": "<=", "value": 2000 }] } },
+                { "act": "check_answer", "exe": { "response": [{ "key": "result", "operator": ">=", "value": -500 }] } },
+                {
+                  "act": "post_record",
+                  "exe": {
+                    "table": { "name": "race_results", "access_group": "admin" },
+                    "unique_id": "finish-${placeholder[RACE]}-${user[user_id]}",
+                    "index": { "name": "race", "value": "${placeholder[RACE]}" },
+                    "data": { "player": "${user[user_id]}", "time": "${placeholder[TIME]}" }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
+- The condition refuses a time under 45 seconds, the fastest the track allows, before anything runs.
+- The Check answer in the `get_records` Then chain stops when the race was never started, and captures the start time as `START`. A placeholder is how a value read deep in one chain reaches the actions after it.
+- The `calculate` answers the time now, minus the start, minus the countdown, minus the reported time. A player who reports 30 seconds when 60 have passed is 30 seconds off and is refused. A player can still call too early with a time that matches, but never with a time shorter than the race really took.
+- The two Check answers sit one after the other because rows on the same key are alternatives (the first that matches wins), and both limits must hold.
+- The tables are at access group `admin`, so no player can write a start or a result of their own. Read the results with another ticket that answers them with a [Respond](#resp-answer-the-caller).
+
+A `time` the page sends as text, such as `"59200"`, works the same way.
+
+### Example: a total in cents
+
+```json
+{
+  "act": "calculate",
+  "exe": {
+    "op": "multiply",
+    "values": ["${body[price]}", "${body[quantity]}", 100],
+    "actions": [
+      {
+        "act": "calculate",
+        "exe": {
+          "op": "round",
+          "values": ["${response[result]}"],
+          "actions": [
+            { "act": "post_record", "exe": { "table": "orders", "data": { "amount": "${response[result]}" } } }
+          ]
+        }
+      }
+    ]
+  }
+}
+```
+
+A `price` of `"19.99"` and a `quantity` of `3` post an `amount` of `5997`. Each Then chain reads the answer of its own action, so the inner `${response[result]}` is the rounded total.
+
+### On the dashboard
+
+The **Calculate** card has **Operation** and **Values**. Each value is one row whose type is picked next to it: **Reference**, **Number**, **Text**, **Boolean**, **JSON** or **null**. **[+ Add value]** adds a row, and the remove icon beside a row takes it out. An operation saved as `+` or `mod` opens as its name.
+
 ## `respond` (short code `resp`): answer the caller {#resp-answer-the-caller}
 
 ```ts
@@ -950,7 +1103,7 @@ The key is a literal path. `value` and `setValueWhenMatch` may hold `${response}
 { "act": "check_answer", "exe": { "response": [{ "key": "body[status]", "operator": "=", "value": "paid" }, { "key": "body[id]", "placeholder": "ORDER" }] } }
 ```
 
-On the dashboard the **Check answer** card is one list of **Answer** rows, and the card is offered inside Then chains only.
+On the dashboard the **Check answer** card is one list of **Response** rows, and the card is offered inside Then chains only.
 
 ## What each action answers
 
@@ -967,6 +1120,7 @@ What a Then chain reads as `${response}`, and what a Check answer in it checks, 
 | `send_newsletter` | the text `SUCCESS: Newsletter sent to the subscribers of <group>.` | the empty key |
 | `send_notification` | the text `SUCCESS: Notification queued.` | the empty key |
 | `convert` | the converted value: text, or with `value_from_json` whatever the JSON holds | the empty key for text; `field`, `items[0][id]` for an object or a list |
+| `calculate` | the result: `{ "result": <number> }` | `result`, compared as a number |
 | `respond`, `check_answer` | nothing: `${response}` inside their chains is still the enclosing action's answer | |
 
 **A posted record** (`post_record`): the fields `postRecord()` returns, with `data` as the record holds it; see the example under [What `${response}` holds](#what-response-holds).
@@ -989,6 +1143,8 @@ What a Then chain reads as `${response}`, and what a Check answer in it checks, 
 
 **A converted value** (`convert`): text for every conversion but `value_from_json`, whose answer is the value the JSON text holds (or the value itself, when it was already parsed), so `${response[category]}` reads a field of a parsed object. See [`convert`](#conv-convert-a-value).
 
+**A result** (`calculate`): `{ "result": 2000 }`, a number under the key `result`. See [`calculate`](#calc-calculate-with-numbers).
+
 **A grant or a send** (`set_access_group`, `grant_record_access`, `send_email`, `send_newsletter`, `send_notification`): one line of text, so `${response}` is that text and a Check answer row reads it with the empty key, as in `{ "key": "", "operator": ">=", "value": "SUCCESS" }`.
 
 ```
@@ -1002,7 +1158,11 @@ SUCCESS: Notification queued.
 
 ## Then on every action
 
-Every action that answers something takes one more key in `exe`: **`actions`**, its **Then chain**, run after the action. Inside it `${response}` and `${response[key]}` read the answer, `${body}` is still the request the ticket received, and the pool holds everything captured so far. A failure anywhere inside is the failure of the action the chain belongs to, with the inner action's path in `action.path`; it is never retried.
+Every action that answers something takes one more key in `exe`: **`actions`**, its **Then chain**, run after the action. Inside it `${response}` and `${response[key]}` read the answer, `${body}` is still the request the ticket received, and the pool holds everything captured so far.
+
+:::tip `${response}` is the response of the call the Then chain belongs to
+In a Then chain, `${response}` is always the response of the action that holds that Then chain: the record its `post_record` posted, the response its `request` got back, the result its `calculate` worked out. It is never the response of the action placed before it in the same chain, and never the request the ticket received, which is `${body}`. A Then chain nested inside it reads its own action's response as `${response}`, so the outer response is no longer reachable there: capture what you need with a Check answer first and read it as `${placeholder[NAME]}`.
+::: A failure anywhere inside is the failure of the action the chain belongs to, with the inner action's path in `action.path`; it is never retried.
 
 To **check** the answer, put a [Check answer](#cond-check-answer) in the chain. Its rows read the answer under the rules of the ticket's own `body` rows, their keys paths in the answer, and a key of `""` the whole answer as text, which is how the SUCCESS text of a grant or a send is checked: `{ "key": "", "operator": ">=", "value": "SUCCESS" }`. Whatever shape the answer has, a record, a response or a line of text, the same rows read it. A row that captures lands in the shared placeholder pool, so a value needed further down the ticket is captured here, and a `setValueWhenMatch` lands in the answer, so the actions after it read the replacement as `${response[...]}`. A row that does not pass fails the chain there, with `CONDITION_FAILED` at the Check answer's path, and the `err` chain of the action the chain belongs to runs.
 
@@ -1034,13 +1194,13 @@ To **check** the answer, put a [Check answer](#cond-check-answer) in the chain. 
 }
 ```
 
-The Check answer captures the id of the record the `post_record` posted, and the `request` reads the record as `${response}`; `${placeholder[ORDER_RECORD]}` reads the same id anywhere later in the ticket, in another chain included. On the dashboard every card but a Respond's and a Check answer's has **[Show then]**, and a Check answer card is one list of **Answer** rows.
+The Check answer captures the id of the record the `post_record` posted, and the `request` reads the record as `${response}`; `${placeholder[ORDER_RECORD]}` reads the same id anywhere later in the ticket, in another chain included. On the dashboard every card but a Respond's and a Check answer's has **[Show then]**, and a Check answer card is one list of **Response** rows.
 
 ## Retrying an action
 
 `retry: true` on a `set_access_group`, `grant_record_access`, `post_record`, `get_records`, `request`, `send_email`, `send_newsletter` or `send_notification` action tries it again when it fails: up to **three more times**, with pauses of 1, 2 and 4 seconds, as long as the [time budget](#limits-and-the-time-budget) still holds the pause plus a second. What is retried is the action itself; a failure inside its Then chain, and a `TIMEOUT`, are never retried, and neither is a refusal that waiting cannot change: a project with no email alias, an address that is not an e-mail address, a `send_email` action's `user_id` that is not a user ID, a record a `get_records` names by its ID that does not exist, a template or a newsletter that no longer exists, or the month's e-mail sends used up (`QUOTA_EXCEEDED`). Those fail at once. The last failure is the one reported and the one the `err` chain runs for, once. The log row of the action carries `attempts` and `retried`, the earlier failures, so a call that succeeded on its second try reads `ok after 2 tries` in the dashboard.
 
-A Convert, a Respond or a Check answer cannot be retried; registration refuses `retry: true` on each with `"actions[0].retry": a Respond cannot be retried.` (or `a Convert`). On the dashboard the eight cards of the other actions have a **Retry** checkbox.
+A Convert, a Calculate, a Respond or a Check answer cannot be retried; registration refuses `retry: true` on each with `"actions[0].retry": a Respond cannot be retried.` (or `a Convert`, `a Calculate`). On the dashboard the eight cards of the other actions have a **Retry** checkbox.
 
 ## Going on later: queued runs
 

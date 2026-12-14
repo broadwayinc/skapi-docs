@@ -1,6 +1,12 @@
 # Version History
 
-### Current version: 2.9.3
+### Current version: 2.9.4
+
+**2.9.4**
+
+New, for tickets. The action runs on the server, so a ticket can use it whatever SDK version the app has; this version adds its types.
+
+- **`calculate`: a ticket can do arithmetic.** The new **Calculate** action (`calc`) adds, subtracts, multiplies and divides, takes a remainder, the smallest or the largest value, a value without its sign, and rounds. It reads its values loosely: numbers, text holding a number (`"42"`, `"1,234.50"`), `true` and `false`, and ISO 8601 dates as milliseconds, so a ticket can work out how long ago a record was posted from `${ticket[now]}` and the record's `uploaded`. It answers `{ result }`, and a Check answer on `result` compares it as a number. See [`calculate`](/tickets/actions.md#calc-calculate-with-numbers).
 
 **2.9.3**
 

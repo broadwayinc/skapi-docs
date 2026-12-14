@@ -716,7 +716,7 @@ A condition row's `key` says where the row looks, **relative to its own list**, 
 | `params` | `code` | the query string's `code` |
 | `headers` | `x-webhook-source` | that request header, whatever its case |
 | `user` | `email_verified` | that attribute of the consumer, on `consumeTicket()` with `auth: true` |
-| `response` of a [Check answer in a Then chain](/tickets/actions.md#then-on-every-action) | `body[status]` | the enclosing action's answer, here a request's response: its body's `status`. `status` and `headers[content-type]` read the rest of a response; `""` is the whole answer as text |
+| `response` of a [Check answer in a Then chain](/tickets/actions.md#then-on-every-action) | `body[status]` | the response of the action whose Then chain holds the Check answer, here a request's response: its body's `status`. `status` and `headers[content-type]` read the rest of a response; `""` is the whole answer as text |
 
 A key of a `body` or `params` row is a root segment followed by zero or more bracketed segments. Segments are literal keys, with no escaping and no reserved names: a `body` row keyed `ticket[id]` or `placeholder[x]` reads the body's own `ticket` or `placeholder` key. A segment that is all digits indexes a list when the value is a list, and is a key when the value is an object. The root segment may hold letters, digits, `_`, `.` and `-` (`[A-Za-z0-9_][A-Za-z0-9_.\-]*`); a key that does not fit is refused when you register. A `headers` key is the header name, and a `user` key the attribute name.
 
@@ -731,7 +731,7 @@ Reading a name that was never captured raises `PLACEHOLDER_MISSING` with `detail
 An action can read the request itself with `${body[...]}`, so a placeholder is for three things:
 
 - a value a row **chose or rewrote**, such as the result of a [lookup table](#lookup-tables);
-- a value from a `request` action's **response** that an action outside that `request` needs: `${response}` exists only in the `request`'s own nested actions, while the pool is shared by the whole consumption;
+- a value from a `request` action's **response** that an action outside that `request` needs: `${response}` exists only in the Then chain of the action that produced it, while the pool is shared by the whole consumption;
 - **readability**: `${placeholder[BUYER]}` says more than `${body[payment][metadata][user_id]}` when the same value is used in several actions.
 
 At the end of a consumption the pool is written to the log row, so the Log tab shows what was captured.
@@ -754,7 +754,7 @@ On the dashboard you rarely type one yourself: the **`${ }`** button next to an 
 | `${user}`, `${user[key]}` | the consumer's attributes, the ones [`user` rows](#user) read. `consumeTicket()` with `auth: true` only |
 | `${ip}`, `${user_agent}`, `${method}` | the caller's IP address, its user agent, and the HTTP method |
 | `${record_access}` | the record id the condition's [`record_access`](#record-access) names. `consumeTicket()` with `auth: true` only |
-| `${response}`, `${response[key]}` | the answer of the enclosing action: the record a `post_record` posted, the records a `get_records` read (`${response[list][0][record_id]}`), the response of a `request` (`${response[status]}`, `${response[headers][content-type]}`, `${response[body][key]}`), the converted value of a [`convert`](/tickets/actions.md#conv-convert-a-value), the SUCCESS text of a grant or a send. Only in that action's Then chain (`actions`). See [Then on every action](/tickets/actions.md#then-on-every-action) |
+| `${response}`, `${response[key]}` | the response of the action whose Then chain this is: the record a `post_record` posted, the records a `get_records` read (`${response[list][0][record_id]}`), the response of a `request` (`${response[status]}`, `${response[headers][content-type]}`, `${response[body][key]}`), the converted value of a [`convert`](/tickets/actions.md#conv-convert-a-value), the `{ result }` of a [`calculate`](/tickets/actions.md#calc-calculate-with-numbers), the SUCCESS text of a grant or a send. Only in that action's Then chain (`actions`). See [Then on every action](/tickets/actions.md#then-on-every-action) |
 | `${error}`, `${error[key]}` | in an `err` chain, the failure it handles: `code`, `message`, `detail`, `action`, `path`. See [Error chains](/tickets/actions.md#error-chains-with-error) |
 | `${ticket}`, `${ticket[key]}` | this consumption: `id`, `service`, `owner`, `consume_id`, `timestamp` and `hash`. `timestamp` is the time the call arrived, in milliseconds; in a run that goes on later (after a Respond, or after waiting in line) it is still that call's time, not the time the run started. `${ticket[now]}` is the time the value is filled in, in milliseconds: when the action that reads it runs, so in a run that goes on later it is that run's own time |
 | `${CLIENT_SECRET}` | reserved: the value of a Secret Key, only in the `headers`, `data` and `params` values of a `request` action that names a `secretName`. See [Sending a Secret Key](/tickets/actions.md#sending-a-secret-key) |
@@ -782,7 +782,7 @@ A `value_from_json` convert only parses text. A value that is already parsed, su
 
 1. A string that is **exactly one** `${...}` becomes the value **with its type kept**: a number, a boolean, an object, a list or `null`.
 2. Inside longer text, each `${...}` is replaced by the value as text: a string as it is, and `null`, `true`, `false`, numbers, objects and lists as compact JSON.
-3. `$${...}` writes a literal `${...}`. Spaces just inside the braces are ignored, so `${ data[id] }` is `${body[id]}`.
+3. `$${...}` writes a literal `${...}`. Spaces just inside the braces are ignored, so `${ body[id] }` is `${body[id]}`.
 4. Templating runs once. A value that arrives in the request is never read again, so a body field holding the text `${CLIENT_SECRET}` stays that text.
 5. Only values are templated, never object keys.
 
@@ -821,7 +821,7 @@ A reference is resolved when its action runs, and one that does not resolve fail
 
 | case | code | detail |
 |---|---|---|
-| the key is not there, such as `${body[coupon]}` on a body without `coupon`, or `${response[body][id]}` on a response whose body has no `id` | `PATH_NOT_FOUND` | `{ "path": "data[coupon]" }`, the reference without `${ }` |
+| the key is not there, such as `${body[coupon]}` on a body without `coupon`, or `${response[body][id]}` on a response whose body has no `id` | `PATH_NOT_FOUND` | `{ "path": "body[coupon]" }`, the reference without `${ }` |
 | a placeholder that was never captured | `PLACEHOLDER_MISSING` | `{ "placeholder": "NAME" }` |
 | `${user}` or `${user[key]}` on a call that is not `consumeTicket()` with `auth: true` | `AUTH_REQUIRED` | |
 
