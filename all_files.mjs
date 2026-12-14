@@ -121,6 +121,7 @@ export let method_ref = [
             { text: 'Notifications', link: '/notification/send-notifications.md' },
             { text: 'Trusting the Sender', link: '/realtime/trust.md' },
             { text: 'Send Limits', link: '/realtime/limits.md' },
+            { text: 'Multiplayer Games', link: '/realtime/games.md' },
         ]
     },
     // {

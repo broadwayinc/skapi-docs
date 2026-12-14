@@ -108,7 +108,7 @@ A page that posts to its group faster than ten times a second (a game sending on
 
 Each send is one request to the service and one message to every member, so this is where the cost of a fast app is decided: a page that sends 120 times a second costs about as much as one that sends 10 times a second.
 
-For a fast game, send only what changed, and consider a [WebRTC data channel](/realtime/webRTC.md) between the players for the gameplay itself: it goes straight from one browser to the other, with no message fee and the lowest delay, while the realtime group carries the lobby, the chat and who is there.
+For a fast game, send only what changed, and consider a [WebRTC data channel](/realtime/webRTC.md) between the players for the gameplay itself: it goes straight from one browser to the other, with no message fee and the lowest delay, while the realtime group carries the lobby, the chat and who is there. See [Multiplayer Games](/realtime/games.md).
 
 ### Message Order
 

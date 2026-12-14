@@ -302,6 +302,10 @@ export const PAGES = {
         title: 'WebRTC Connections',
         description: 'Add peer-to-peer video, audio and data connections to your web app with Skapi WebRTC and the connectRTC() method, with the whole connection flow.',
     },
+    'realtime/games.md': {
+        title: 'Multiplayer Games',
+        description: 'Build a fair multiplayer game with Skapi realtime: a referee only admins can be, a shared clock, positions over groups or data channels, and testing with lag and packet loss.',
+    },
     'notification/send-notifications.md': {
         title: 'Push Notifications',
         description: 'Add web push notifications to your app with Skapi: set up a service worker, subscribe and unsubscribe users, and send notifications to them.',
