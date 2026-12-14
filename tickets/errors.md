@@ -79,6 +79,8 @@ catch (err) {
 
 `err.cause` is a [`TicketError`](/api-reference/tickets/README.md#ticketerror).
 
+A ticket that is full rejects the same way: its HTTP `429` carries the error body, so `err.code` is `'TICKET_BUSY'` and `err.cause.detail` holds `{ concurrency, running, waiting, self_calling }`. Only a `429` whose body has no error `code` of its own, such as a request the gateway throttled, rejects with `RATE_LIMITED`.
+
 Errors raised before the request is sent, such as a missing `ticket_id` or `auth: true` with `method: 'GET'`, are plain `INVALID_PARAMETER` errors with no `cause`.
 
 ## `return200`

@@ -1,6 +1,12 @@
 # Version History
 
-### Current version: 2.9.2
+### Current version: 2.9.3
+
+**2.9.3**
+
+Fix:
+
+- **`consumeTicket()` rejects a full ticket with `TICKET_BUSY`.** A ticket that refuses when full answers HTTP `429` with its error body, and the SDK turned every `429` without `Retry-After` into `RATE_LIMITED`, so a busy ticket could not be told apart from a throttled request and `err.cause` was empty. A `429` whose body carries its own error `code` now rejects like every other ticket error: `err.code` is `'TICKET_BUSY'`, `err.message` the ticket's sentence and `err.cause` the whole body, with `stage` and `detail`. A `429` without such a body still fails at once with `RATE_LIMITED`, and one with `Retry-After` is still retried up to 6 times before `TOO_MANY_REQUESTS`. See [What consumeTicket() Rejects With](/tickets/errors.md#what-consumeticket-rejects-with).
 
 **2.9.2**
 
