@@ -10,22 +10,26 @@ Because client secrets must never be exposed in frontend code, register each sec
 
 Open your project in the dashboard and click **Secret Keys** in the project menu.
 
-![The Secret Keys page: the Register Secret button, a search box, and a table of keys with their name, masked secret, a lock icon and their destinations](/screenshots/secrets-list.webp)
+![The Secret Keys page: the Register Secret button, a search box, and a table of keys with their name, masked secret, their access and their destinations](/screenshots/secrets-list.webp)
 
-*The Secret Keys page. The Secret column shows the first two characters and hides the rest, the eye icon reveals a value to the project owner, and the lock says whether the key is locked to signed-in users.*
+*The Secret Keys page. The Secret column shows the first two characters and hides the rest, the eye icon reveals a value to the project owner, and the Access column shows who can send the key with `forwardRequest()`: a lock and a label such as Anyone, Signed-in users, Group 5 or higher, or Tickets and admins.*
 
 Click **+ Register Secret** and fill in the form:
 
-![The Register Secret form: Name, Secret Value hidden behind bullets with an eye icon, a Locked checkbox and a Destinations field, with Cancel and Register buttons](/screenshots/secrets-register.webp)
+![The Register Secret form: Name, Secret Value hidden behind bullets with an eye icon, an Access select and a Destinations field, with Cancel and Register buttons](/screenshots/secrets-register.webp)
 
 *Registering a key. The value is typed hidden and can be revealed while you check it.*
 
 - **Name**: the label your client passes as `secretName` in [`forwardRequest()`](/api-reference/api-bridge/README.md#forwardrequest). Up to 16 characters.
 - **Secret Value**: the key itself. It is kept on the server and your client never receives it. Skapi puts it in place of `$CLIENT_SECRET` in the `data`, `params`, `headers` or `url` of a forwarded request.
-- **Locked**: when ticked, only signed-in users can call `forwardRequest()` with this key. Unticked, any visitor of your app can.
+- **Access**: who can send this key with `forwardRequest()`. It is the key's access group, a number from `0` to `99`:
+  - **Anyone (signed out too)**, `0`: any visitor of your app, signed in or not.
+  - **Signed-in users**, `1`: any signed-in user, [anonymous accounts](/authentication/anonymous-login.md) included.
+  - **Users of access group N or higher**, `2` to `99`: a signed-in user whose [access group](/admin/account.md#assigning-access-group-to-users) is that number or higher.
+  - **Tickets and admins only (99)**, `99`: only accounts of access group `99`, your top admins. Use it for a key that only your [tickets](/tickets/actions.md#sending-a-secret-key) use: see [A Key Only Your Tickets Use](#a-key-only-your-tickets-use).
 - **Destinations**: optional. Comma-separated URLs this key may be sent to, such as `https://api.example.com/v1`. A request to any other URL is refused. Leave it empty to allow any URL, which leaves the key open to being exposed: the list then shows a warning icon in place of the key icon before its name. See [Restricting Where a Key Can Be Sent](#restricting-where-a-key-can-be-sent).
 
-Click **Register**. Click a row to change a key's value, lock or destinations, or to delete it, and tick rows to delete several at once. Requests that use a deleted key start failing.
+Click **Register**. Click a row to change a key's value, access or destinations, or to delete it, and tick rows to delete several at once. Requests that use a deleted key start failing.
 
 An AI agent can do this for you. The Skapi MCP server saves, lists and deletes secret keys from a prompt, and the list it reads is masked, so the values never reach the agent. See [Connecting the Skapi MCP server](/introduction/getting-started.md#connecting-the-skapi-mcp-server).
 
@@ -34,6 +38,14 @@ Registering, listing, replacing and deleting them belong to the **project owner'
 Using a saved key with [`forwardRequest()`](/api-reference/api-bridge/README.md#forwardrequest) is unchanged for every user of your project.
 :::
 
+
+### A Key Only Your Tickets Use
+
+A [ticket](/tickets/actions.md#sending-a-secret-key) reads a Secret Key on the server, on your behalf, and ignores its access group: a ticket can use any key of your project, whatever its **Access**. So a key that only your tickets send, such as a payment provider's API key or a bot's login for another service, works at any access, and should be **Tickets and admins only (99)**.
+
+At a lower access group, every user who reaches that group can also send the key with `forwardRequest()` to its Destinations, with any of the methods `forwardRequest()` takes, any path below a destination and any body, and read the answer. With a payment key, a signed-in user can create a checkout of their own at any price. With a bot's password, a signed-in user can call the service's login endpoint and read the session token it answers with, which takes over the bot's account.
+
+A project that only runs tickets or bots, and has no users of its own, can also turn off **Allow Signup** and **Anonymous Login** in [Project Settings](/service-settings/service-settings.md#allow-signup), so nobody can sign up or sign in anonymously; only the accounts you create or invite can sign in.
 
 ## Sending Requests to Third-Party APIs
 
@@ -96,7 +108,7 @@ Two things it cannot do:
 
 ## Restricting Where a Key Can Be Sent
 
-`forwardRequest()` takes its `url` from your frontend code, so anyone who can call it can also choose where the request goes. For a key that is not **Locked**, that includes visitors who are not signed in. Without a restriction, a key can be sent to any address, including one that records it.
+`forwardRequest()` takes its `url` from your frontend code, so anyone who can call it can also choose where the request goes. For a key whose **Access** is **Anyone (signed out too)**, that includes visitors who are not signed in. Without a restriction, a key can be sent to any address, including one that records it.
 
 :::warning A key with no destinations can be exposed
 When **Destinations** is empty, the key can be sent to any URL, so anyone who can call `forwardRequest()` with it can send it to an address that records the value. On the **Secret Keys** page, such a key shows a warning icon in place of the key icon before its name, and hovering the icon says so. Set destinations on the key to limit where it can be sent.

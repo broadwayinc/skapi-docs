@@ -63,6 +63,8 @@ The `tag` in a record query is matched **exactly**, and no condition widens it: 
 When one thing has been tagged more than one way, `Experimental` and `Experimental Rock` for example, a query on one of those spellings returns only that spelling's records and reports its count as though it were the whole set.
 List the spellings first with `getTags({ table, tag, condition: '>=' })`, then query each one and merge the results yourself.
 
+A record's tags are indexed in the background, a moment after the record is posted or updated. Until then a query by tag can miss a record that has just been given the tag, and can meet a record that has just lost it: that record is left out of the answer. So a page can hold fewer records than `limit`, even none, while `endOfList` is `false`. Keep reading with `startKey` while `endOfList` is `false`, and to take one record with a tag, read with a `limit` such as `20` and use `list[0]`, not `limit: 1`.
+
 :::tip
 To query multiple tags simultaneously, you can make multiple API calls and await them all at once in Javascript Promise.all().
 Then you may sort the data as you wish.

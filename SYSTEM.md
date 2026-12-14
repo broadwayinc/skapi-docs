@@ -55,7 +55,7 @@ Secret Keys, Tickets and OpenID loggers are registered by the project owner in t
 
 A secret, such as a third-party API key, must never appear in frontend code. See [Secret Keys](/api-bridge/client-secret-request.md) and [Forwarding Requests](/api-bridge/forward-request.md).
 
-1. Ask for the Secret Key name and whether the key is **Locked**. A locked key can be used only by a logged-in user, so the feature requires login. An unlocked key can be used by anyone, including signed-out visitors.
+1. Ask for the Secret Key name and its **Access**, the key's access group. `0` lets anyone use it, including signed-out visitors. `1` needs a logged-in user, so the feature requires login; a higher number needs a logged-in user of that access group or higher. A key only a Ticket uses should be `99` (Tickets and admins only), since a Ticket uses any key whatever its group.
 2. Call `skapi.forwardRequest(form, options)` with `secretName` set to the key name. Pass the request body as the first argument, or `null` when the request has no body.
 3. Put `$CLIENT_SECRET` where the secret belongs: in the `url`, or in any value of `headers`, `params` or `data`, at any depth. Skapi replaces it with the real value on the server, so the secret never reaches the browser. Nothing is replaced inside a `multipart` body. When no `$CLIENT_SECRET` appears anywhere, the SDK leaves `secretName` out and sends the request as written.
 4. If the key has **Destinations** configured, it can be sent only to those URLs. Tell the user which destination URL the app calls so they can allow it.

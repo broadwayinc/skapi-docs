@@ -215,7 +215,7 @@ The SDK no longer calls that path, and the name now means the queued forwarder d
 
 - **The API key is not injected any more.** No `x-api-key` is sent on your behalf. Store the key on the [Secret Keys](/api-bridge/client-secret-request.md#registering-secret-keys) page, name it with `secretName`, and put `$CLIENT_SECRET` where the key went.
 - **`skapiHeaders` is off by default.** The old forwarder always sent `x-skapi-user` and `x-skapi-service`; now you ask for them. `x-skapi-user` is now the caller's **user id** on its own rather than a JSON profile.
-- **Signing in is not required.** A signed-out visitor can call the new method, and the key's own **Locked** setting decides whether they may use it.
+- **Signing in is not required.** A signed-out visitor can call the new method, and the key's own **Access** (its access group) decides whether they may use it.
 - **Streaming goes through the chunk store.** The response is relayed into a chunk store, read by polling, survives a reload through [`forwardRequestStream()`](/api-bridge/streaming-request.md#reading-a-request-you-did-not-start), and stays stored until you finalize it. An `AbortSignal` in `signal` still stops **this client** receiving the rest and still leaves the request running, exactly as it did before.
 
 ### apiKeyHeader and apiKeyScheme

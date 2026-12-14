@@ -31,6 +31,16 @@ Your payment provider reports a completed payment. The ticket lifts the buyer's 
         "value": "payment.completed"
       },
       {
+        "key": "payment[amount_total]",
+        "operator": "=",
+        "value": 4200
+      },
+      {
+        "key": "payment[currency]",
+        "operator": "=",
+        "value": "usd"
+      },
+      {
         "key": "payment[metadata][user_id]",
         "placeholder": "BUYER"
       }
@@ -133,6 +143,7 @@ The event this ticket expects looks like this, with the signature in the `x-sign
   "payment": {
     "id": "pay_a1B2c3",
     "amount_total": 4200,
+    "currency": "usd",
     "payment_methods": [
       "card"
     ],
@@ -167,9 +178,11 @@ Every value the actions fill in is a reference inside `${ }`, and everything out
 - `"signed": "${timestamp}.${body}"` rebuilds the text the provider signed.
 - `"timestamp": "${timestamp}"` refuses an event more than 300 seconds (the default `tolerance`) away from now, so a captured request cannot be replayed later.
 
-These `${timestamp}`, `${signature}` and `${body}` are the signature's own tokens, not references. `algorithm` and `encoding` are left at their defaults, SHA-256 and hex. If your provider lays the header out differently or signs other bytes, change these fields to match its documentation; [Describing a sender](/tickets/conditions.md#describing-a-sender) shows other common shapes. Save the signing secret as a [Secret Key](/api-bridge/client-secret-request.md#registering-secret-keys) named `payment_webhook`; `"secretName": "payment_webhook"` is that **name**. Give that key the **Destinations** `https://never.invalid`, an address that receives nothing: `forwardRequest()` can send a Secret Key to its Destinations, and to any URL when it has none, so anyone who can call `forwardRequest()` with it could learn the signing secret and forge events. The signature check does not read Destinations, so the ticket still verifies. Skapi recomputes the HMAC over the raw body and compares in constant time. Without this condition, anyone who knows the URL could post a fake event and run your actions.
+These `${timestamp}`, `${signature}` and `${body}` are the signature's own tokens, not references. `algorithm` and `encoding` are left at their defaults, SHA-256 and hex. If your provider lays the header out differently or signs other bytes, change these fields to match its documentation; [Describing a sender](/tickets/conditions.md#describing-a-sender) shows other common shapes. Save the signing secret as a [Secret Key](/api-bridge/client-secret-request.md#registering-secret-keys) named `payment_webhook`; `"secretName": "payment_webhook"` is that **name**. Give that key the **Destinations** `https://never.invalid`, an address that receives nothing: `forwardRequest()` can send a Secret Key to its Destinations, and to any URL when it has none, so anyone who can call `forwardRequest()` with it could learn the signing secret and forge events. The signature check does not read Destinations, so the ticket still verifies. Its **Access** can be **Tickets and admins only (99)** as well: the ticket reads it whatever its access. Skapi recomputes the HMAC over the raw body and compares in constant time. Without this condition, anyone who knows the URL could post a fake event and run your actions.
 
 `{ "key": "type", "operator": "=", "value": "payment.completed" }`. `type` is a top-level key of the event. Any other event type fails here with `CONDITION_FAILED` and `detail: { field: "body", keys: ["type"] }`, answered 200 because of `return200`, and logged, because it carried a valid signature and so came from your provider.
+
+`{ "key": "payment[amount_total]", "operator": "=", "value": 4200 }` and `{ "key": "payment[currency]", "operator": "=", "value": "usd" }`. What was paid: 42.00 in US dollars, the price of what this ticket unlocks, written in the smallest unit of the currency as the provider sends it. A valid signature proves that your provider sent the event, not what was bought. Anyone who can reach the provider's checkout API with your API key can start a payment of any amount, with any `metadata`, and the provider reports that payment as completed too. A payment of 50 fails here with `CONDITION_FAILED` and `detail: { field: "body", keys: ["payment[amount_total]"] }`, and nobody is moved to group `2`. Keep the API key away from your users as well: give it the access **Tickets and admins only (99)**, as [Starting a Payment](#starting-a-payment) does, so no signed-in user can send it with `forwardRequest()`.
 
 `{ "key": "payment[metadata][user_id]", "placeholder": "BUYER" }`. A capture-only row: no operator, no value. The key is a path in the event body, written without `${ }`: `payment`, then its `metadata`, then `user_id`, which you set when you create the payment with the provider (`metadata: { user_id: <the Skapi user id> }`). The value is remembered as `BUYER`, a shorter name for a value three actions use. A payment without it does not fail here; the first action that reads `${placeholder[BUYER]}` raises `PLACEHOLDER_MISSING` instead.
 
@@ -408,7 +421,7 @@ catch (err) {
 
 ### Before you register
 
-Save your payment provider's API key as the [Secret Key](/api-bridge/client-secret-request.md#registering-secret-keys) `payments_api_key`, and give it the **Destinations** `https://api.pay.example.com/v1/checkout`, so the key can only be sent there. The URL, the field names and the answer's `url` field are your provider's: take them from its API documentation.
+Save your payment provider's API key as the [Secret Key](/api-bridge/client-secret-request.md#registering-secret-keys) `payments_api_key`, and give it the **Destinations** `https://api.pay.example.com/v1/checkout`, so the key can only be sent there. Set its **Access** to **Tickets and admins only (99)**: only this ticket sends it. At a lower access group, any signed-in user could send it with `forwardRequest()` to the checkout URL and start a checkout of their own, at any price; see [A Key Only Your Tickets Use](/api-bridge/client-secret-request.md#a-key-only-your-tickets-use). The URL, the field names and the answer's `url` field are your provider's: take them from its API documentation.
 
 ### The condition
 
@@ -436,7 +449,7 @@ If the provider refuses the call, the action fails with `REQUEST_FAILED`, `consu
 
 ### What happens after the payment
 
-The provider reports the completed payment to a second ticket, [A Payment Webhook](#a-payment-webhook), which verifies the provider's signature and reads the same `metadata[user_id]` to know who paid. Never unlock anything on the `success_url` page: a visitor can open that page without paying. To show the new group there, call `getProfile({ refreshToken: true })` every few seconds until `access_group` shows it: the page's sign-in token still carries the old group until it is refreshed.
+The provider reports the completed payment to a second ticket, [A Payment Webhook](#a-payment-webhook), which verifies the provider's signature, checks the amount and the currency paid, and reads the same `metadata[user_id]` to know who paid. Never unlock anything on the `success_url` page: a visitor can open that page without paying. To show the new group there, call `getProfile({ refreshToken: true })` every few seconds until `access_group` shows it: the page's sign-in token still carries the old group until it is refreshed.
 
 ## Calling an API With Your Secret Key
 
@@ -555,7 +568,7 @@ and the service's API answers `GET https://api.example.com/v1/orders/ord_8Kq2` w
 
 Save two [Secret Keys](/api-bridge/client-secret-request.md#registering-secret-keys): the service's webhook signing secret as `orders_webhook`, and your API key for the service as `orders_api_key`. Both must exist when you register, or registration names the one that is missing.
 
-Give `orders_api_key` the **Destinations** `https://api.example.com/v1/orders`. The `request` that carries it may then only call that API, and a call anywhere else fails with `REQUEST_FAILED` and `detail: { "reason": "refused_address" }` before anything is sent. Give `orders_webhook` the **Destinations** `https://never.invalid`, an address that receives nothing. The ticket never sends it, but it is a Secret Key like any other: `forwardRequest()` can send it to its Destinations, and to any URL when it has none, so anyone who can call `forwardRequest()` with it could learn it and forge events. The signature check does not read Destinations, so the ticket still verifies.
+Give `orders_api_key` the **Destinations** `https://api.example.com/v1/orders`. The `request` that carries it may then only call that API, and a call anywhere else fails with `REQUEST_FAILED` and `detail: { "reason": "refused_address" }` before anything is sent. Give both keys the **Access** **Tickets and admins only (99)**: a ticket uses a key whatever its access, and at a lower access group any signed-in user could send `orders_api_key` to that API with `forwardRequest()` and read the answer. See [A Key Only Your Tickets Use](/api-bridge/client-secret-request.md#a-key-only-your-tickets-use). Give `orders_webhook` the **Destinations** `https://never.invalid`, an address that receives nothing. The ticket never sends it, but it is a Secret Key like any other: `forwardRequest()` can send it to its Destinations, and to any URL when it has none, so anyone who can call `forwardRequest()` with it could learn it and forge events. The signature check does not read Destinations, so the ticket still verifies.
 
 ### The condition
 
@@ -736,7 +749,7 @@ The second ticket:
 ### Before you register
 
 - Two [custom e-mail templates](/email/email-templates.md#custom-e-mails), and the project's email alias. The confirmation template holds a link whose URL is `https://link.skapi.com`, and nothing of value. The `link` key of the action's `placeholders` replaces that URL; a `${link}` written in the template stays as written. The other one is the real e-mail, with the discount code in it. Their template IDs go in the two `send_email` actions.
-- An account with your bot-check provider, the service whose widget tells people from scripts. Save the secret it gives you as a Secret Key named `bot_check_secret`, and give that key the provider's verify URL as its only Destination.
+- An account with your bot-check provider, the service whose widget tells people from scripts. Save the secret it gives you as a Secret Key named `bot_check_secret`, give that key the provider's verify URL as its only Destination, and set its **Access** to **Tickets and admins only (99)**, since only the ticket sends it.
 - This example writes the provider's verify URL as `https://captcha.example.com/verify`, sends it `{ "secret": ..., "response": ... }` as JSON, and reads `{ "success": true }` from its answer. Use your provider's own URL and field names. Without the `Content-Type` header the body goes out form-encoded, which is what some providers take.
 - A page of your own that the link in the e-mail opens, `https://www.example.com/confirm.html` here.
 
@@ -857,6 +870,8 @@ and `"params": { "secret": "${params[secret]}" }` on the self-call sends on the 
 The rounds land on whole minutes: a delay is rounded to the nearest `:00`, so a loop started at 10:00 runs at 10:30, 11:00 and so on, however many seconds each round takes (see [Going on later](/tickets/actions.md#going-on-later-queued-runs)).
 
 `"concurrency": 1` is part of the recipe. One slot means one round in flight at a time: the waiting round holds it, so the loop can never run twice at once, and a second click on the link while it runs is refused with `TICKET_BUSY` instead of starting a second copy of the loop. The self-call at the end of each round finds the slot still taken by the round making it, waits in the line, and starts the moment that round is over. **When full** has no effect on a ticket that calls itself: its own next round always waits and everyone else is always refused, so there is nothing to set there. See [One at a time: concurrency](/tickets/introduction.md#one-at-a-time-concurrency).
+
+A round that calls an API with a key of yours names the key in `secretName` ([Sending a Secret Key](/tickets/actions.md#sending-a-secret-key)). Give that key the **Access** **Tickets and admins only (99)**, as [A Key Only Your Tickets Use](/api-bridge/client-secret-request.md#a-key-only-your-tickets-use) explains.
 
 Do not register a ticket like this without the setting. Without a concurrency limit every extra call to its link (a second click, a browser prefetch, a webhook retry, a crawler) starts another copy of the loop, each copy re-queues itself forever, and the copies multiply their records, API calls and queued runs until the ticket is switched off. See [Closed loops](/tickets/introduction.md#one-at-a-time-concurrency).
 
@@ -1089,6 +1104,7 @@ When the API answers with no event, the Check answer fails. Its own `err` chain 
 - **A failed handler stops the loop.** When the `request` that handles an event fails, neither self-call runs. `"retry": true` tries it again first.
 - **`since` in a link is JSON-parsed** like any query value: a number arrives as a number, which is what this API takes back. For a value that must stay text, call the POST link with a JSON body, as described under [Walking a List](#things-to-know-about-a-walk).
 - **`"concurrency": 1`** keeps a second copy of the loop from starting; see [Repeating Every 30 Minutes](#repeating-every-30-minutes).
+- **An API that needs a key or a login.** Save it as a Secret Key, name it in the `request`'s `secretName`, and give it the **Access** **Tickets and admins only (99)**. At a lower access group, a signed-in user of your project could send the key to its Destinations with `forwardRequest()` and read the answer: a login endpoint that answers with a session token would hand them the bot's account. On a project that only runs bots, also keep **Allow Signup** and **Anonymous Login** off. See [A Key Only Your Tickets Use](/api-bridge/client-secret-request.md#a-key-only-your-tickets-use).
 
 ## When a Record Is Created
 
@@ -1365,7 +1381,7 @@ In this run `${body}` is the e-mail:
 
 - **An email alias.** Register one in your project's `Settings` page, here `support`. E-mails sent to `support@mail.skapi.com` start the ticket. The replies go out from the same address.
 - **A [custom e-mail template](/email/email-templates.md#custom-e-mails)** with the subject `Re: ${subject}` and a body that holds `${reply}`. Its ID goes in `template`.
-- **A [Secret Key](/api-bridge/client-secret-request.md#registering-secret-keys)** named `ai_api_key`, the AI provider's key, with the Destinations `https://ai.example.com`.
+- **A [Secret Key](/api-bridge/client-secret-request.md#registering-secret-keys)** named `ai_api_key`, the AI provider's key, with the Destinations `https://ai.example.com` and the **Access** **Tickets and admins only (99)**. Only the ticket sends it; at a lower access group any signed-in user could send it to the AI provider with `forwardRequest()` and spend your credit. A project that has no users of its own can also turn off **Allow Signup** and **Anonymous Login** in its Settings.
 
 ### The condition
 

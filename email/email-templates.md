@@ -176,7 +176,7 @@ The **Custom** tab holds templates that no event sends on its own: a ticket send
 
 - Send a template to the tab's **Set Template** address the way you send any other, from your project's email address. The reply names its **template ID**, and the list shows the ID next to the subject with a button that copies it.
 - No template carries an **In use** chip and the preview offers no **Use as** button: a custom template is never the current template of anything, and nothing is sent until a ticket names it. The tab keeps up to **100** templates; the next one is refused with a reply. Delete templates you no longer need by ticking their rows and clicking the trash icon. A ticket whose template was deleted fails that action when it runs.
-- **Placeholders.** `${service_name}` and `${email}`, the recipient, are filled in by default. Any other `${name}` you write, such as `${order}` or `${name}`, is filled in by the ticket, which gives the values under `placeholders`; a name the ticket does not give stays as written. None is required. The key `link` is the exception: its value replaces the link placeholder `https://link.skapi.com` (as a link's URL or as text), and a `${link}` in the template stays as written.
+- **Placeholders.** `${service_name}` and `${email}`, the recipient, are filled in by default, and so is `${name}`, the user's name (empty when the user has not set one), when the ticket names the recipient by `user_id`. Any other placeholder you write, such as `${order}`, is filled in by the ticket, which gives the values under `placeholders`, and a value the ticket gives there wins over a default; a placeholder the ticket does not give stays as written. None is required. The key `link` is the exception: its value replaces the link placeholder `https://link.skapi.com` (as a link's URL or as text), and a `${link}` in the template stays as written.
 - A ticket sends a custom e-mail from your project's email alias, so the project must have one when the ticket runs. Should the alias be removed later, the Send e-mail action fails and nothing is sent until an alias is registered again on the `Settings` page.
 - Each e-mail a ticket sends counts as one e-mail send of the month, like a newsletter to one subscriber. See [Sending limits](/email/newsletters.md#sending-limits).
 
@@ -290,7 +290,7 @@ An **optional** one is filled in wherever you use it.
 | Forgot Password E-Mail | `${code}` | `${email}`, `${name}`, `${service_name}` |
 | Invitation E-Mail | `https://link.skapi.com`, `${email}`, `${password}` | `${name}`, `${service_name}`, `${username}` |
 | Newsletter Subscription | `https://link.skapi.com` | `${email}`, `${service_name}` |
-| Custom Email | none | `${email}`, `${service_name}`, and any `${name}` of your own that the ticket fills in |
+| Custom Email | none | `${email}`, `${service_name}`, `${name}` (when the ticket names the recipient by `user_id`), and any placeholder of your own that the ticket fills in |
 
 - **`${service_name}`**: Name of your project.
 - **`${name}`**: User's name from the profile. If the user has not set their name, it will be replaced with empty string.

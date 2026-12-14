@@ -108,7 +108,7 @@ More than that, and the file belongs somewhere else: [upload it](/database/handl
 **Absent.** Nothing is resolved and no placeholder is required. The request is forwarded with only what you supplied. A literal `$CLIENT_SECRET` in a request that names no secret is just text you typed, and is sent as such.
 
 :::info Signing in is not required
-A signed-out visitor can call this, and the key's own **Locked** setting decides whether they may use it: a locked key needs a signed-in caller whose access group reaches the key's, an unlocked one is open to anyone.
+A signed-out visitor can call this, and the key's own **Access**, its access group, decides whether they may use it: a key at `0` is open to anyone, and a key at any higher group needs a signed-in caller whose access group reaches the key's. See [Registering Secret Keys](/api-bridge/client-secret-request.md#registering-secret-keys).
 :::
 
 ## Telling the destination who is calling
