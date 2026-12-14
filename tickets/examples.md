@@ -1186,47 +1186,50 @@ There is no Respond: nobody is waiting for an answer.
 
 ## When a User Signs Up
 
-A new member should get a profile record and a welcome e-mail, without the app having to remember to ask for either. This ticket runs once for every new account.
+Your colleagues sign up in the same app as your customers. Anyone who signs up with a confirmed address at your company's domain should get staff access, and you should hear about it, without an admin granting each one by hand. This ticket runs once for every new account and acts only on those.
+
+A greeting for every new member needs no ticket: the **Welcome** template on the `Automated Emails` page is sent at each new member's first login. See [Automated Emails](/email/email-templates.md).
 
 ```json
 {
-  "ticket_id": "welcome-user",
-  "description": "Welcome e-mail and a profile record for every new member",
+  "ticket_id": "staff-access",
+  "description": "Staff access for new members at @example.com, and a note to the owner",
   "condition": {
     "event": {
       "type": "user_created"
     },
     "body": [
       {
-        "key": "anonymous",
+        "key": "email_verified",
         "operator": "=",
-        "value": false
+        "value": true
+      },
+      {
+        "key": "email",
+        "operator": "<=",
+        "value": "@example.com"
       }
     ]
   },
   "actions": [
     {
-      "act": "post_record",
+      "act": "set_access_group",
       "exe": {
-        "table": {
-          "name": "profiles",
-          "access_group": "authorized"
-        },
-        "unique_id": "profile-${body[user_id]}",
-        "data": {
-          "display_name": "${body[name]}",
-          "joined": "${body[timestamp]}"
-        },
+        "group": 5,
         "user_id": "${body[user_id]}"
-      }
+      },
+      "retry": true
     },
     {
       "act": "send_email",
       "exe": {
         "template": "7c2e9a4b1d8f3e6a5b0c1d2e3f4a5b6c",
-        "user_id": "${body[user_id]}"
-      },
-      "retry": true
+        "to": "owner@example.com",
+        "placeholders": {
+          "member": "${body[name]}",
+          "member_email": "${body[email]}"
+        }
+      }
     }
   ]
 }
@@ -1250,23 +1253,24 @@ In this run `${body}` is the new user:
 
 ### The condition
 
-`"event": { "type": "user_created" }`. On the dashboard: **Runs on**, **A user is created**. The ticket runs when the account first appears among your project's users, which is at its **first login**, or when an admin creates it. Someone who signed up and never logged in has not run it yet. With [signup confirmation](/authentication/signup-confirmation.md) on, the first login comes after the address is confirmed.
+`"event": { "type": "user_created" }`. On the dashboard: **Runs on**, **A user is created**. The ticket runs when the account first appears among your project's users, which is at its **first login**, or when an admin creates it. Someone who signed up and never logged in has not run it yet.
 
-`"anonymous"` `=` `false`. [Anonymous accounts](/authentication/anonymous-login.md) are accounts too and run the event. This row leaves them out.
+`"email_verified"` `=` `true`. Only a confirmed address counts. Without this row, anyone could sign up with an address at your domain that they do not own, and get staff access. Turn on [signup confirmation](/authentication/signup-confirmation.md): the first login then comes after the address is confirmed, so the row passes. Without it, a colleague who confirms the address later has already passed the event, stays in access group 1, and needs a grant from an admin.
+
+`"email"` `<=` `"@example.com"`. On text, `<=` is **ends with** (see [Operators and Rows](/tickets/conditions.md#operators-and-rows)). The `@` in the value keeps out look-alike domains such as `ada@notexample.com`. [Anonymous accounts](/authentication/anonymous-login.md), which run the event too, have no address and never pass.
+
+An account that does not pass runs nothing, costs nothing and is not logged.
 
 ### The actions
 
-The `post_record` posts a profile record **as the new user**, because of its `user_id`: the record belongs to them, so they can edit it later.
+`set_access_group` moves the new member to access group `5`, which opens the records your app posts for access group 5 and above. Setting the group a user already has changes nothing, so a repeated event does no harm here. See [`set_access_group`](/tickets/actions.md#acsg-set-the-access-group-of-a-user).
 
-`"unique_id": "profile-${body[user_id]}"` belongs to one record at a time. Should the event be delivered again after the first run has posted, the second run's post is refused with `ACTION_FAILED` and `Unique ID "profile-5b0f9c2e-7d31-4a8e-9f6b-2c4d1e8a7b30" is already taken.`, and the run stops there: the profile is left as it is, and the welcome e-mail after it is not sent a second time. That is why the post comes first. The Log tab shows the second run as a failed row. See [A record posted once](/tickets/actions.md#a-record-posted-once).
-
-`"user_id": "${body[user_id]}"` on the `send_email` sends the template to the new user's own verified address. If the address is not verified yet, nothing is sent and the action still succeeds.
-
-A ticket that runs on `user_created` may post records, unlike one that runs on `record_created`: creating a record never creates a user, so the chain ends there. If another ticket watches the `profiles` table, this post starts it.
+The `send_email` sends a note to your own address. It is a literal address, so nobody else can choose where the note goes. `member` and `member_email` fill the template's own `${member}` and `${member_email}` placeholders. Should the event be delivered again, which is rare, you get a second note.
 
 ### Things to know
 
 - **`${user}` is the new user too.** `${user[email]}` and `${body[email]}` read the same address, and a `user` row in the condition reads the same account.
+- **A `user_created` ticket may post records**, unlike one that runs on `record_created`: creating a record never creates a user, so nothing loops. A `post_record` with `"user_id": "${body[user_id]}"` posts a record as the new user, such as a starter profile they can edit later.
 - **Only creation.** Nothing runs when a user verifies an address later, changes a profile or is deleted.
 - **Each run is one queued ticket run** of the month, and the Log tab lists the runs with the user's id. The run's log row holds what the run read, the e-mail address included.
 
