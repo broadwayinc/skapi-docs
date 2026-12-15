@@ -901,7 +901,7 @@ exe: {
 }
 ```
 
-Does arithmetic on the values a ticket holds or reads: the time since a record was posted, a total from a price and a quantity, the biggest of a list. It answers `{ "result": <number> }`, which its Then chain reads as `${response[result]}`. A Check answer row with the key `result` compares it as a number, as in `{ "key": "result", "operator": "<=", "value": 2000 }`. (The empty key reads an answer as text, so a number answered on its own could not be compared as one; that is why the result sits under a key.)
+Does arithmetic on the values a ticket holds or reads: the time since a record was posted, a total from a price and a quantity, the biggest of a list. It answers `{ "result": <number> }`: the number sits under the key `result`. To use the number, read `${response[result]}` in the Calculate's own Then chain; see [Reading the result](#reading-the-result).
 
 - **`op`** is written out, never a reference:
 
@@ -920,6 +920,44 @@ Does arithmetic on the values a ticket holds or reads: the time since a record w
   Registration also takes `+`, `-`, `*`, `/`, `%`, `sum`, `mod`, `modulo`, `minimum`, `maximum` and `ceiling`, in any case, and stores the name: `"op": "-"` is saved as `"subtract"`.
 
 - **`values`** is a list of values, or one value. Each is written out or a reference, and a value that is one whole reference keeps its type ([What is Templated](#what-is-templated)). A list, written out or given by a reference, is spread into its members, so `{ "op": "add", "values": "${body[amounts]}" }` sums a list the request carries.
+
+### Reading the result
+
+The result is read in the Calculate's **own Then chain**: the `actions` inside its `exe`. There, `${response}` is the Calculate's whole answer, the object `{ "result": 42 }`, and `${response[result]}` is the number in it:
+
+| you write | you get |
+|---|---|
+| `"${response[result]}"` | the number `42` |
+| `"Total: ${response[result]}"` | the text `Total: 42` |
+| `"${response}"` | the object `{ "result": 42 }` |
+| `"Total: ${response}"` | the text `Total: {"result":42}` |
+
+So wherever you want the number, write `${response[result]}`. `${response}` is not wrong, it is the whole answer, which is rarely what a field needs.
+
+An action placed **after** the Calculate in the same list is not in its Then chain, and cannot read its result as `${response}`. There `${response}` is the answer of the action that list belongs to, and a list at the top of the ticket belongs to no action: registration refuses `${response}` there with `response is only available inside the Then chain ("actions") of an action, where it is that action's answer.` To use the result further down the ticket, capture it with a Check answer in the Calculate's Then chain and read it anywhere after as `${placeholder[NAME]}`:
+
+```json
+"actions": [
+  {
+    "act": "calculate",
+    "exe": {
+      "op": "multiply",
+      "values": ["${body[price]}", "${body[quantity]}"],
+      "actions": [
+        { "act": "check_answer", "exe": { "response": [{ "key": "result", "placeholder": "TOTAL" }] } },
+        { "act": "post_record", "exe": { "table": "orders", "data": { "total": "${response[result]}" } } }
+      ]
+    }
+  },
+  { "act": "respond", "exe": { "status": 200, "body": { "total": "${placeholder[TOTAL]}" } } }
+]
+```
+
+The `post_record` sits in the Calculate's Then chain and reads `${response[result]}`. The `respond` sits after the Calculate, so it reads the number that the Check answer captured as `TOTAL`.
+
+The caller of the ticket does not get the result on its own: a consumption answers the receipt `{ tkid, hash }`. To send the result back, answer it with a [Respond](#resp-answer-the-caller), as above. Every consumption's result is also in the ticket's log: **[Details]** on the Log tab lists each action with its answer ([The Log Row](/tickets/errors.md#the-log-row)).
+
+A Check answer row with the key `result` compares the number as a number, as in `{ "key": "result", "operator": "<=", "value": 2000 }`. (The empty key reads an answer as text, so a number answered on its own could not be compared as one; that is why the result sits under a key.)
 
 ### How values are read
 
