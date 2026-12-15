@@ -480,7 +480,7 @@ When the project owner has set **Messages per User** to `0`, users cannot start 
 A call is set up with two kinds of server, and the SDK arranges both for you:
 
 - **STUN** (`stun:stun.skapi.com:3468`) tells each browser its public address, so the two can connect directly. Most calls connect this way.
-- **TURN** (`turn.skapi.com`) is a relay both browsers connect to, which passes the media between them. It carries the calls that cannot connect directly: when one of the two networks maps ports per destination (a common router setting, and most mobile carriers), or a firewall blocks direct traffic. Without a relay such a call sits on "connecting" and drops.
+- **TURN** (`turn.skapi.com`, or `turn-<region>.skapi.com` in a region that has its own) is a relay both browsers connect to, which passes the media between them. Your project uses the one nearest to the region it runs in. It carries the calls that cannot connect directly: when one of the two networks maps ports per destination (a common router setting, and most mobile carriers), or a firewall blocks direct traffic. Without a relay such a call sits on "connecting" and drops.
 
 When `ice` is not given, `connectRTC()` on both ends asks the realtime server for the servers to use and gets Skapi's STUN server plus the relay with a credential made for the user, valid for 12 hours. Nothing is written into your page, and the browser still connects directly whenever it can, using the relay only when it must.
 
