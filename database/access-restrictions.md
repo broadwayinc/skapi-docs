@@ -11,8 +11,8 @@ The following values can be set for `table.access_group`:
 - Number 0 to 99: Integer from 0 to 99 can be set to define the access level.
 - `private`: Only the uploader of the record will have access.
 - `*`: Shorthand for `private`. The SDK converts it to `private` before the request is sent.
-- `public`: The record will be accessible to everyone. (Equivalent to number 0)
-- `authorized`: The record will only be accessible to users who are logged into your project. (Equivalent to number 1)
+- `public`: Everyone can read the record, including visitors who are not signed in. (Equivalent to number 0)
+- `authorized`: Only users who are signed in to your project can read the record. (Equivalent to number 1)
 - `admin`: The record will only be accessible to admins (access groups `90` ~ `99`) and the project owner. (Equivalent to number 99)
 
 
@@ -34,6 +34,43 @@ You can read more about [referencing records](/database/referencing.md).
 
 ::: warning
 Anonymous (unsigned) users can only create records with `access_group` set to `public`.
+:::
+
+## Reading public records without signing in
+
+**Anyone can read public records with [`getRecords()`](/api-reference/database/README.md#getrecords), signed in or not.** A visitor who opens your page needs no account and no login call:
+
+```js
+const skapi = new Skapi('project_id');
+
+// nobody is signed in
+skapi.getRecords({
+    table: { name: 'posts', access_group: 'public' }
+}).then(response => {
+    console.log(response.list); // the public records of 'posts'
+});
+```
+
+Use `public` for what every visitor should see: blog posts, product lists, a game's ranking. Records in any other access group are refused to a visitor who is not signed in:
+
+| `access_group` | Visitor who is not signed in | Signed-in user |
+|---|---|---|
+| `public` (`0`) | **Can read** | Can read |
+| `authorized` (`1`) | Refused | Can read |
+| `2` ~ `98` | Refused | Can read with the same access group or a higher one |
+| `admin` (`99`) | Refused | Admins and the project owner only |
+| `private` | Refused | The uploader, and the users it was shared with |
+
+::: warning
+Public means public. Anyone who knows your project ID can read every public record in full, also without your page. Never save personal or secret data in a public record: use `private` or another access group.
+:::
+
+A visitor who signs in with [`anonymousLogin()`](/authentication/anonymous-login.md) has a temporary account and counts as a signed-in user in access group `1`, so `authorized` records are readable too.
+
+Reading and writing are separate. Whether a visitor who is not signed in can **save** public records is decided by the **Prevent Anonymous** switch in your project settings, and that switch does not change who can read.
+
+::: tip
+skapi-js before 2.9.5 could refuse a visitor who was not signed in with the code `REQUIRE_LOGIN`. Update the SDK if you see it.
 :::
 
 ## Table and access group

@@ -71,7 +71,7 @@ Every record must include a table name. You can think of the table name as the t
 - Must not be empty
 - Must not include control characters or sentinel `􏿿`
 
-If the access group is `public`, anyone can access the uploaded data.
+If the access group is `public`, anyone can read the uploaded data, including visitors who are not signed in. See [Reading public records without signing in](/database/access-restrictions.md#reading-public-records-without-signing-in).
 To use different access restrictions, see [`Access Restrictions`](/database/access-restrictions.md).
 
 ::: danger

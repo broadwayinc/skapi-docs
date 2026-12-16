@@ -238,6 +238,8 @@ See [RecordData](/api-reference/data-types/README.md#recorddata)
 
 ## getRecords
 
+**No sign-in required for `public` records**: anyone can read them, signed in or not. Every other access group needs a signed-in user. See [Reading public records without signing in](/database/access-restrictions.md#reading-public-records-without-signing-in).
+
 ```ts
 getRecords(
     query: {

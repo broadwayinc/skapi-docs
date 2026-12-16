@@ -54,6 +54,10 @@ The example above retrieve records from a table named 'my_collection' with `acce
 The `table` parameter in the `query` argument sets the table name you want to fetch records from.
 The retrieved records are accessed through the `response.list` property.
 
+::: tip No sign-in needed for public records
+`getRecords()` works for visitors who are not signed in, as long as the `access_group` is `public`. Every other access group needs a signed-in user. See [Reading public records without signing in](/database/access-restrictions.md#reading-public-records-without-signing-in).
+:::
+
 When fetching the records with access restrictions, see [`Access Restrictions`](/database/access-restrictions.md).
 
 For more detailed information on all the parameters and options available with the [`getRecords()`](/api-reference/database/README.md#getrecords) method, 
