@@ -303,6 +303,7 @@ The connection object (what `call.connection` resolves with on the caller's side
 | `unshare(what)` | Takes the tracks of a source, or one track, off the call and stops them. |
 | `replace(what, track)` | Swaps a track for another of the same kind without a new negotiation: a camera switch, another microphone. The old track is stopped. |
 | `mute({ audio, video, screen })` | Pauses or resumes what is sent: `true` pauses, `false` resumes, omitted leaves it. `audio` is the microphone, `video` the camera (and other video), `screen` the screen. A paused track keeps its place on the call and sends silence or black frames; the other side gets no event for it, so tell it over a data channel when its page should show "muted". |
+| `setEncoding(encoding, what)` | Changes the quality of what is sent: the bitrate, the frame rate, the size, or whether a track is sent at all. No new negotiation. See [Changing the quality during the call](#changing-the-quality-during-the-call). |
 | `addChannel(name, init)` | Opens a data channel during the call. |
 | `sendFile(file, options)` | Sends a file straight to the other browser. See [Sending files](#sending-files). |
 | `tracks(source)` | The local tracks, all of them or those of one source. |
@@ -459,6 +460,86 @@ skapi.connectRTC({
 ```
 
 This is how the browser splits the bandwidth it has; it cannot bring back packets a bad connection drops, which is what a voice that breaks up on a very poor network is. A bad connection no longer ends a call, see [A dropped connection](#a-dropped-connection).
+
+### Changing the quality during the call
+
+`encoding` is what a call starts with. `setEncoding()` on the connection object changes it while the call runs, without a new negotiation, so the picture does not stop. Use it when more people join, when a picture becomes a thumbnail, or to let the user choose.
+
+```js
+// every video track this side sends on this call
+await rtc.setEncoding({ video: { maxBitrate: 600000 } });
+
+// the camera only: the other side shows it as a thumbnail
+await rtc.setEncoding({ video: { maxBitrate: 150000, scaleResolutionDownBy: 2, maxFramerate: 15 } }, 'camera');
+
+// back to full size: null takes a limit off
+await rtc.setEncoding({ video: { maxBitrate: null, scaleResolutionDownBy: null, maxFramerate: null } }, 'camera');
+
+// stop sending the camera while nobody looks at it, then go on
+await rtc.setEncoding({ video: { active: false } }, 'camera');
+await rtc.setEncoding({ video: { active: true } }, 'camera');
+```
+
+- The second argument is what it applies to: a source (`'camera'`, `'microphone'`, `'screen'`, or a name given to `share()`), or one local track. Left out, it applies to every track of the kind. What is set for a source goes over what is set for all, and stays for the next track of that source.
+- A limit left out of the object stays as it was. `null` takes it off.
+- `active: false` sends nothing at all for the track, where `mute()` goes on sending silence or black frames. The other side gets no event, and its picture stands still on the last frame: tell it over a data channel when it should show something else.
+- `codecs` cannot be changed this way. They are agreed when the call starts.
+
+It changes what **this** side sends. To get a smaller picture from the other side, ask it over a data channel and let it call `setEncoding()`. The type is [RTCEncodingChange](/api-reference/data-types/README.md#rtcencodingchange).
+
+## Calls with more than two people
+
+A connection joins two browsers. A call of three or more is several of them: each person has one connection to each other person, and the page keeps them apart by `cid`. `connectRTC()` can be called while other calls are open; every connection has its own tracks, channels and events, and hanging one up leaves the others alone.
+
+Three things to get right:
+
+- **One side calls.** When everybody in a realtime group connects to everybody, two people must not call each other at the same moment. Let the user ids decide: of every two people, the one with the smaller id calls and the other answers.
+- **One capture, a copy per connection.** Open the camera and the microphone once and pass `track.clone()` to each call. Hanging up stops the tracks of that call, so the original stays for the next one, and the browser asks for permission once.
+- **What each person sends grows with the call.** The camera goes out once per other person: five times in a call of six. Keep each copy small with [`setEncoding()`](#changing-the-quality-during-the-call) as people join.
+
+```js
+const calls = {}; // the open connections, by the other person's connection id
+const camera = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+const copy = () => ({
+    audio: camera.getAudioTracks()[0].clone(),
+    video: camera.getVideoTracks()[0].clone()
+});
+
+await skapi.connectRealtime(async (rt) => {
+    // someone arrived: this page calls when its id is the smaller one, otherwise the newcomer does, below
+    if (rt.type === 'notice' && rt.code === 'USER_JOINED' && skapi.user.user_id < rt.sender) {
+        const call = await skapi.connectRTC({ cid: rt.sender_cid, media: copy() }, (e) => onRTC(rt.sender_cid, e));
+        add(await call.connection);
+    }
+    if (rt.type === 'rtc:incoming') {
+        const rtc = await rt.connectRTC({ media: copy() }, (e) => onRTC(rt.sender_cid, e));
+        if (rtc) add(rtc); // null when the caller hung up meanwhile
+    }
+});
+
+// The newcomer hears of nobody's arrival but its own, so it reads the list once after joining.
+await skapi.joinRealtime({ group: 'room-1' });
+const people = await skapi.getRealtimeUsers({ group: 'room-1' });
+for (const { user_id, cid } of people.list) {
+    if (skapi.user.user_id < user_id) {
+        const call = await skapi.connectRTC({ cid, media: copy() }, (e) => onRTC(cid, e));
+        call.connection.then(add);
+    }
+}
+
+function add(rtc) {
+    calls[rtc.cid] = rtc;
+    const each = Math.round(1500000 / Object.keys(calls).length); // the same upload, split among the people
+    for (const c of Object.values(calls)) c.setEncoding({ video: { maxBitrate: each } });
+}
+
+function onRTC(cid, e) {
+    if (e.type === 'track') show(cid, e.track); // a picture or a voice of that person
+    if (e.type === 'connectionstatechange' && e.state === 'closed') { delete calls[cid]; remove(cid); }
+}
+```
+
+Cameras sent straight to everybody work well for about four people. Beyond that the page can join several cameras into one picture: one computer draws them on a canvas and sends the canvas, `share(canvas.captureStream(15).getVideoTracks()[0], { source: 'merged' })`, while the voices still go straight to everybody. The open source [Video Call](https://github.com/broadwayinc/skapi-video-call) app does this from five people on.
 
 ## Ringing, rejecting and timing out
 

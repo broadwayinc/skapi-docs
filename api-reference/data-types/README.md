@@ -26,6 +26,7 @@ import type {
     RTCChannelOption,
     RTCConnector,
     RTCConnectorParams,
+    RTCEncodingChange,
     RTCEncodingOption,
     RTCEvent,
     RTCFileInfo,
@@ -655,6 +656,27 @@ type RTCConnectorParams = RTCReceiverParams & {
 
 See [RTCReceiverParams](#rtcreceiverparams) for the options both sides share.
 
+## RTCEncodingChange
+
+```ts
+type RTCEncodingChange = {
+    video?: {
+        active?: boolean; // false stops sending without taking the track off the call, true goes on
+        maxBitrate?: number | null; // bits per second
+        maxFramerate?: number | null;
+        scaleResolutionDownBy?: number | null; // 2 sends half the width and height
+        priority?: 'very-low' | 'low' | 'medium' | 'high' | null;
+    };
+    audio?: {
+        active?: boolean;
+        maxBitrate?: number | null; // bits per second
+        priority?: 'very-low' | 'low' | 'medium' | 'high' | null;
+    };
+}
+```
+
+What `setEncoding()` of [RTCResolved](#rtcresolved) takes. A limit left out stays as it is, `null` takes it off. The codecs are agreed when the call starts and cannot be changed. See [Changing the quality during the call](/realtime/webRTC.md#changing-the-quality-during-the-call).
+
 ## RTCEncodingOption
 
 ```ts
@@ -775,6 +797,7 @@ type RTCResolved = {
     unshare: (what: RTCMediaSource | MediaStreamTrack) => void; // takes the tracks of a source, or one track, off the call and stops them
     replace: (what: RTCMediaSource | MediaStreamTrack, track: MediaStreamTrack) => Promise<void>; // swaps a track for another of the same kind, without a new negotiation; the old one is stopped
     mute: (what: { audio?: boolean; video?: boolean; screen?: boolean }) => void; // true pauses, false resumes, omitted leaves it. `video` is the camera and other video, `screen` the screen
+    setEncoding: (encoding: RTCEncodingChange, what?: RTCMediaSource | MediaStreamTrack) => Promise<void>; // changes the quality of what is sent, of every track or of one source or track, without a new negotiation
     addChannel: (protocol: string, init?: RTCDataChannelInit) => RTCDataChannel; // opens a data channel during the call
     sendFile: (file: Blob, options?: RTCSendFileOptions) => Promise<RTCFileInfo>; // sends a file straight to the other side, over a reliable channel the SDK opens itself; resolves once the other side has it whole
 }

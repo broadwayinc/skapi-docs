@@ -1,6 +1,18 @@
 # Version History
 
-### Current version: 2.9.4
+### Current version: 2.9.5
+
+**2.9.5**
+
+New, for calls:
+
+- **`setEncoding()`: the quality of a call can change while it runs.** The connection object's new method sets the bitrate, the frame rate, the size and the priority of what this side sends, of every track or of one source (`rtc.setEncoding({ video: { maxBitrate: 150000 } }, 'camera')`), without a new negotiation. `null` takes a limit off, and `active: false` stops sending a track without taking it off the call. Until now `encoding` could only be given when a call started. Nothing changes for a page that does not call it. The type is `RTCEncodingChange`. See [Changing the quality during the call](/realtime/webRTC.md#changing-the-quality-during-the-call).
+- The guide has a new section on [calls with more than two people](/realtime/webRTC.md#calls-with-more-than-two-people).
+
+Fix:
+
+- **Voice and video no longer stop when both sides change a call at the same moment.** When two people started to share something, or added a track or a channel, at the same time, one side's offer gave way to the other's, as it should, but Chrome then stopped sending that side's voice and video for the rest of the call, without an event or an error. The SDK now starts them again.
+- **Public records are readable by everyone, as the docs say.** `getRecords()` refused a visitor who was not signed in with `REQUIRE_LOGIN` unless the project had turned `require_login` off, and a project that never set it counted as on. The SDK no longer looks at the setting. Records in any other access group are protected by the server as before.
 
 **2.9.4**
 
