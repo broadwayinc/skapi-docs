@@ -15,7 +15,7 @@ To build a full-stack web application, create a project, connect your codebase t
 
 An account that already has projects can also click **+ New Project** on its project list.
 
-To keep a project you use often at the top of the list, click the pin icon on its card. Click it again to unpin. The pins belong to your account, so they are the same on every device.
+To keep a project you use often at the top of the list, click the pin icon on its card. Click it again to unpin. The pins belong to your account, so they are the same on every device. Skapi and BunnyQuery each keep their own pins.
 
 Your new project opens on its `Settings` page. The **Information** card holds the **Project ID**, the value every example in this documentation calls `<Project ID>`. Click it to copy it.
 
