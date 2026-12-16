@@ -208,11 +208,11 @@ type Action =
   | { act: "set_access_group" | "acsg"; exe: { group: number | "admin"; user_id?: string } & Then; err?: Action[]; retry?: boolean } // set the access group of a user
   | { act: "grant_record_access" | "acsr"; exe: { record_id: string; user_id?: string | string[] } & Then; err?: Action[]; retry?: boolean } // grant private access to a record
   | { act: "request" | "req"; exe: HttpRequest; err?: Action[]; retry?: boolean } // send an HTTP request and run a nested chain on its response
-  | { act: "send_email" | "mail"; exe: { template: string; to?: string; user_id?: string; placeholders?: { [name: string]: string | number | boolean } } & Then; err?: Action[]; retry?: boolean } // send a custom e-mail to an address (to) or to a user (user_id): exactly one of the two
+  | { act: "send_email" | "mail"; exe: { template: string; to?: string; user_id?: string; placeholders?: { [name: string]: string | number | boolean }; in_reply_to?: string; references?: string; reply_to?: string } & Then; err?: Action[]; retry?: boolean } // send a custom e-mail to an address (to) or to a user (user_id): exactly one of the two
   | { act: "send_newsletter" | "nlsd"; exe: { group: "public" | "authorized" | number | string; newsletter: string } & Then; err?: Action[]; retry?: boolean } // send a stored newsletter
   | { act: "send_notification" | "push"; exe: { user_id: string | string[]; title: string; body: string } & Then; err?: Action[]; retry?: boolean } // send a push notification to users
-  | { act: "convert" | "conv"; exe: { value: any; to: "base64" | "base64url" | "text_from_base64" | "text_from_base64url" | "value_from_json" | "json_text" } & Then; err?: Action[] } // convert a value to or from base64 or JSON text
-  | { act: "calculate" | "calc"; exe: { op: "add" | "subtract" | "multiply" | "divide" | "remainder" | "min" | "max" | "abs" | "round" | "floor" | "ceil"; values: any } & Then; err?: Action[] } // calculate with numbers, number text and dates
+  | { act: "convert" | "conv"; exe: { value: any; to: "base64" | "base64url" | "text_from_base64" | "text_from_base64url" | "value_from_json" | "json_text" | "value_from_form" } & Then; err?: Action[] } // convert a value to or from base64 or JSON text, or read form text
+  | { act: "calculate" | "calc"; exe: { op: "add" | "subtract" | "multiply" | "divide" | "remainder" | "min" | "max" | "abs" | "round" | "floor" | "ceil" | "count"; values: any } & Then; err?: Action[] } // calculate with numbers, number text and dates
   | { act: "respond" | "resp"; exe: Respond; err?: Action[] }    // answer the caller now, then stop or go on later
   | { act: "check_answer" | "cond"; exe: CheckAnswer; err?: Action[] }; // a check on the enclosing action's answer, inside a Then chain only
 
@@ -278,6 +278,7 @@ type HttpRequest = {
   headers?: { [name: string]: string };
   data?: any;                        // body, on POST, PUT and PATCH only
   params?: { [key: string]: any };   // the query string; a value that is not text is sent as compact JSON
+  timeout?: number;                  // seconds each HTTP call may take, 1 to 25; absent = 10
   actions?: Action[];                // read the response as ${response}: status, headers, body; a Check answer in it checks the response
 };
 ```

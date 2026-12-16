@@ -37,7 +37,7 @@ postRecord(
             name: string; // Custom index name: 1..256 characters, where / ! * # % each count as 3. Blocks control chars and sentinel U+10FFFF, and cannot start with '$'.
             value: string | number | boolean; // String value: 0..256 chars. Blocks control chars and sentinel U+10FFFF only. Number value: -4503599627370496 ~ 4503599627370496, decimals allowed.
         };
-        tags?: string[] | null; // null removes all tags.
+        tags?: string[] | null; // On an update, replaces all the record's tags. null removes all tags.
         source?: {
             referencing_limit?: number; // Default: null (Infinite)
             prevent_multiple_referencing?: boolean; // If true, a single user can reference this record only once.

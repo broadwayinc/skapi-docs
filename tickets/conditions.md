@@ -228,7 +228,7 @@ The first row passes only when the body has no `coupon`. The second passes only 
 
 ## `return200` and `method`
 
-`return200: true` answers HTTP 200 even when the consumption fails. The body still carries the error, so a caller that reads it knows what happened, but a webhook sender that retries on non-2xx answers stops retrying. It covers every failure raised once the ticket has been read, `TICKET_EXPIRED`, `TICKET_EXHAUSTED`, `USER_LIMIT_REACHED` and `ISSUER_CANNOT_CONSUME` included. `TICKET_DISABLED` and `EVENT_ONLY` are answered 400 whatever `return200` says, and `INTERNAL_ERROR` is always answered with 500. See [`return200`](/tickets/errors.md#return200).
+`return200: true` answers HTTP 200 even when the consumption fails. The body still carries the error, so a caller that reads it knows what happened, but a webhook sender that retries on non-2xx answers stops retrying. It covers every failure raised once the ticket has been read, `TICKET_EXPIRED`, `TICKET_EXHAUSTED`, `USER_LIMIT_REACHED` and `ISSUER_CANNOT_CONSUME` included. `TICKET_DISABLED` and `EVENT_ONLY` are answered 400 whatever `return200` says, and `INTERNAL_ERROR` is always answered with 500. With `return200` a failed `signature` is also logged, so a wrong signing secret shows in the Log tab. See [`return200`](/tickets/errors.md#return200).
 
 `method` restricts the ticket to GET or POST. A request with the other method is refused with `METHOD_NOT_ALLOWED` and `detail: { expected, received }`. When absent, both are allowed.
 
@@ -671,7 +671,7 @@ A `user_created` ticket may do all three: a record cannot create a user, so the 
 - **Files come later.** `postRecord()` with files creates the record first and attaches the files after, so a `record_created` run usually sees `bin` empty.
 - **Creation only.** There is no event for a record updated or deleted, or for a user verified or deleted.
 - **A Respond answers nobody.** Use one only for its [`resume`](/tickets/actions.md#after-the-answer-resume), to do the rest later.
-- **Who can start it.** Anyone who may post into the table starts the ticket, with data of their choosing. `table` is a name, and a table of that name in **any access group** counts, a public one included: add a `body` row on `table[access_group]` to keep the ticket to one of them. Check what matters in `body` rows, and send an e-mail with `"user_id": "${body[user_id]}"`, never to an address read from `${body[data][...]}`. See [Who chooses the address](/tickets/actions.md#mail-send-an-e-mail).
+- **Who can start it.** Anyone who may post into the table starts the ticket, with data of their choosing. `table` is a name, and a table of that name in **any access group** counts, a public one included: add a `body` row on `table[access_group]` to keep the ticket to one of them. An anonymous account or a sign-up that has not confirmed its e-mail can post too: add a `user` row `email_verified` `=` `true` to keep them out (a record the project owner posts then does not start it either). Check what matters in `body` rows, and send an e-mail with `"user_id": "${body[user_id]}"`, never to an address read from `${body[data][...]}`. See [Who chooses the address](/tickets/actions.md#mail-send-an-e-mail).
 
 ### An e-mail to your project
 
@@ -691,16 +691,31 @@ A ticket with `"event": { "type": "email_received" }` runs once for each e-mail 
   "message_id": "<a1b2c3@example.com>",
   "in_reply_to": "",
   "references": "",
-  "attachments": [{ "name": "invoice.pdf", "size": 52311, "type": "application/pdf" }]
+  "attachments": [{ "name": "invoice.pdf", "size": 52311, "type": "application/pdf" }],
+  "spf": "PASS",
+  "dkim": "PASS",
+  "dmarc": "PASS",
+  "envelope_from": "bounce-7@mail.example.com"
 }
 ```
 
 - `text` is the whole text of the e-mail, never cut. An e-mail with only an HTML part gets its text made from the HTML. `to` and `cc` list the addresses, separated by commas. `attachments` gives each file's name, size in bytes and type; the files themselves are not kept.
+- `spf`, `dkim` and `dmarc` are the results of the sender checks the receiving mail server ran, as text: `PASS`, `FAIL`, `GRAY` (no result either way, such as a domain that publishes no policy) or `PROCESSING_FAILED`, and `null` when the server gave none. `envelope_from` is the address the sending server gave in the SMTP envelope (`MAIL FROM`), where bounces go; it often differs from `from_address`, and is `""` when there is none.
 - `${params}` is `{ event, event_id, time }`; `event_id` is the e-mail's own ID on Skapi, the same on a repeated delivery. There is no `${user}`: a `user` row never matches an e-mail.
 - **Anyone can write to the alias.** Add a `body` row on `from_address` to keep the ticket to the senders you mean; it compares letters exactly, so `Ada@Example.com` does not end with `@example.com`. `from_address` is the address the e-mail says it is from, and a sender can write any address there: the row keeps out honest strangers, not someone who pretends to be a sender you mean, and a reply to `${body[from_address]}` can reach a person who never wrote. Each e-mail that passes the condition is one [queued run](/introduction/plans.md#queued-ticket-runs).
-- **What is dropped before any ticket.** Spam and viruses (an e-mail that fails its sender's SPF, DKIM or DMARC check is not dropped for that alone, so an e-mail another mailbox forwards still arrives; it is also why `from_address` can be forged); an e-mail whose `From` address is at `mail.skapi.com`, which keeps a ticket from answering its own e-mails; and an e-mail a program wrote by itself, such as an out-of-office reply or a mailing list (an `Auto-Submitted` header other than `no`, or `Precedence` `bulk`, `junk` or `list`). Nothing is answered to the sender.
+- **Keeping out a forged sender.** DMARC is the check that the `From` address belongs to the server that sent the e-mail. A row on `dmarc` keeps out an e-mail whose `From` fails it:
+
+  ```json
+  "body": [
+    { "key": "from_address", "operator": "<=", "value": "@example.com" },
+    { "key": "dmarc", "operator": "!=", "value": "FAIL" }
+  ]
+  ```
+
+  `"operator": "=", "value": "PASS"` is stricter: it also keeps out a domain that publishes no DMARC policy (`GRAY`). An e-mail another mailbox forwards to the alias passes DMARC only when the forward leaves its DKIM signature intact, so look at `dmarc` in the Log tab for a forwarded e-mail before you add the row.
+- **What is dropped before any ticket.** Spam and viruses (an e-mail that fails its sender's SPF, DKIM or DMARC check is not dropped for that alone, so an e-mail another mailbox forwards still arrives; it is also why `from_address` can be forged, and why `spf`, `dkim` and `dmarc` are there for your rows); an e-mail whose `From` address is at `mail.skapi.com`, which keeps a ticket from answering its own e-mails; and an e-mail a program wrote by itself, such as an out-of-office reply or a mailing list (an `Auto-Submitted` header other than `no`, or `Precedence` `bulk`, `junk` or `list`). Nothing is answered to the sender.
 - **The e-mail is not stored.** Skapi hands it to the tickets and deletes it. The run's log keeps what the run read, cut when long, as for every ticket.
-- **To answer in the same conversation,** send a custom template whose subject is `Re: ${subject}` to `${body[from_address]}`, with `"placeholders": { "subject": "${body[subject]}" }` and `"in_reply_to": "${body[message_id]}"`. See [Send e-mail](/tickets/actions.md#mail-send-an-e-mail).
+- **To answer in the same conversation,** send a custom template whose subject is `Re: ${subject}` to `${body[from_address]}`, with `"placeholders": { "subject": "${body[subject]}" }` and `"in_reply_to": "${body[message_id]}"`. The answer carries `Auto-Submitted: auto-replied`, so a sender's own autoresponder does not answer it back. See [Send e-mail](/tickets/actions.md#mail-send-an-e-mail).
 
 See [When a Record Is Created](/tickets/examples.md#when-a-record-is-created), [When a User Signs Up](/tickets/examples.md#when-a-user-signs-up) and [Answering E-mails Sent to Your Project](/tickets/examples.md#answering-e-mails-sent-to-your-project).
 
@@ -727,6 +742,8 @@ Only action values use `${ }` [references](#templating). A row key never does, a
 The **placeholder pool** is where captures go. It starts empty, every capture-only row and every matching row with a `placeholder` adds to it (the rows of a Check answer included), and every action can read it as `${placeholder[NAME]}`. A name must match `^[A-Za-z_][A-Za-z0-9_]*$`. Keys after the name read into a captured object or list: `${placeholder[ORDER][id]}`.
 
 Reading a name that was never captured raises `PLACEHOLDER_MISSING` with `detail: { "placeholder": "NAME" }`. A capture-only row whose path was missing, or a match row that did not match, leaves the name unset, so the error surfaces at the action that needs the value, not at the row.
+
+When rows on different keys capture into one name, the last row that captured wins: a row whose path is missing, or a match row that did not match, leaves an earlier capture as it is.
 
 An action can read the request itself with `${body[...]}`, so a placeholder is for three things:
 

@@ -178,13 +178,15 @@ Every value the actions fill in is a reference inside `${ }`, and everything out
 - `"signed": "${timestamp}.${body}"` rebuilds the text the provider signed.
 - `"timestamp": "${timestamp}"` refuses an event more than 300 seconds (the default `tolerance`) away from now, so a captured request cannot be replayed later.
 
-These `${timestamp}`, `${signature}` and `${body}` are the signature's own tokens, not references. `algorithm` and `encoding` are left at their defaults, SHA-256 and hex. If your provider lays the header out differently or signs other bytes, change these fields to match its documentation; [Describing a sender](/tickets/conditions.md#describing-a-sender) shows other common shapes. Save the signing secret as a [Secret Key](/api-bridge/client-secret-request.md#registering-secret-keys) named `payment_webhook`; `"secretName": "payment_webhook"` is that **name**. Give that key the **Destinations** `https://never.invalid`, an address that receives nothing: `forwardRequest()` can send a Secret Key to its Destinations, and to any URL when it has none, so anyone who can call `forwardRequest()` with it could learn the signing secret and forge events. The signature check does not read Destinations, so the ticket still verifies. Its **Access** can be **Tickets and admins only (99)** as well: the ticket reads it whatever its access. Skapi recomputes the HMAC over the raw body and compares in constant time. Without this condition, anyone who knows the URL could post a fake event and run your actions.
+These `${timestamp}`, `${signature}` and `${body}` are the signature's own tokens, not references. `algorithm` and `encoding` are left at their defaults, SHA-256 and hex. If your provider lays the header out differently or signs other bytes, change these fields to match its documentation; [Describing a sender](/tickets/conditions.md#describing-a-sender) shows other common shapes. Save the signing secret as a [Secret Key](/api-bridge/client-secret-request.md#registering-secret-keys) named `payment_webhook`; `"secretName": "payment_webhook"` is that **name**. Give that key the **Destinations** `https://never.invalid`, an address that receives nothing: `forwardRequest()` can send a Secret Key to its Destinations, and to any URL when it has none, so anyone who can call `forwardRequest()` with it could learn the signing secret and forge events. The signature check does not read Destinations, so the ticket still verifies. Its **Access** can be **Tickets and admins only (99)** as well: the ticket reads it whatever its access. Skapi recomputes the HMAC over the raw body and compares in constant time. Without this condition, anyone who knows the URL could post a fake event and run your actions. An event whose signature does not verify fails with `CONDITION_FAILED` and `detail: { field: "signature" }`, answered 200 because of `return200`, and logged, so a wrong signing secret shows in the Log tab.
 
 `{ "key": "type", "operator": "=", "value": "payment.completed" }`. `type` is a top-level key of the event. Any other event type fails here with `CONDITION_FAILED` and `detail: { field: "body", keys: ["type"] }`, answered 200 because of `return200`, and logged, because it carried a valid signature and so came from your provider.
 
 `{ "key": "payment[amount_total]", "operator": "=", "value": 4200 }` and `{ "key": "payment[currency]", "operator": "=", "value": "usd" }`. What was paid: 42.00 in US dollars, the price of what this ticket unlocks, written in the smallest unit of the currency as the provider sends it. A valid signature proves that your provider sent the event, not what was bought. Anyone who can reach the provider's checkout API with your API key can start a payment of any amount, with any `metadata`, and the provider reports that payment as completed too. A payment of 50 fails here with `CONDITION_FAILED` and `detail: { field: "body", keys: ["payment[amount_total]"] }`, and nobody is moved to group `2`. Keep the API key away from your users as well: give it the access **Tickets and admins only (99)**, as [Starting a Payment](#starting-a-payment) does, so no signed-in user can send it with `forwardRequest()`.
 
 `{ "key": "payment[metadata][user_id]", "placeholder": "BUYER" }`. A capture-only row: no operator, no value. The key is a path in the event body, written without `${ }`: `payment`, then its `metadata`, then `user_id`, which you set when you create the payment with the provider (`metadata: { user_id: <the Skapi user id> }`). The value is remembered as `BUYER`, a shorter name for a value three actions use. A payment without it does not fail here; the first action that reads `${placeholder[BUYER]}` raises `PLACEHOLDER_MISSING` instead.
+
+**A provider that posts a form.** This example reads a JSON event. Some providers post their events as a form (`application/x-www-form-urlencoded`) instead. Then `${body}` is that text, and these `body` rows find nothing in it, so every event fails the condition. Keep the `signature` condition, which reads the raw text, and move the rows into a Check answer in the Then chain of a first action, a `convert` with `"to": "value_from_form"`; the actions in that Then chain read the fields as `${response[...]}`. See [Reading a form-encoded body](/tickets/actions.md#reading-a-form-encoded-body). Every value of a form is text, so compare with `"4200"`, not `4200`.
 
 ### The actions
 
@@ -828,6 +830,19 @@ What does not:
 
 - **A confirmation e-mail can still reach a stranger.** Someone who solves a bot check for each one can have your confirmation e-mail sent to addresses that are not theirs, each counting as one of your monthly sends. The bot check makes that slow and costly; it does not make it impossible.
 - **Letter case.** The server does not lowercase an address. `A@example.com` and `a@example.com` are two values in the `email` index, so someone who calls the endpoint directly can get the real e-mail for one inbox more than once by changing the case. The page above lowercases the address; a direct caller does not have to.
+- **Spaces.** The server does not trim an address either, and a `send_email` refuses one with spaces at either end: `" a@example.com"` fails the confirmation send with `"to" has spaces around it. Trim the address before it reaches the ticket.`, so it never gets a link, and no padded address gets the real e-mail. The `mail_pending` record is posted before that send, though, so it stays. To refuse such an address before anything is stored, write the first ticket's `body` rows this way:
+
+  ```json
+  "body": [
+    { "key": "email", "operator": ">=", "value": [" ", "\t", "\n", "\r"], "setValueWhenMatch": { "padded": true } },
+    { "key": "email", "operator": "<=", "value": [" ", "\t", "\n", "\r"], "setValueWhenMatch": { "padded": true } },
+    { "key": "email", "operator": "!=" },
+    { "key": "email[padded]", "operator": "=" },
+    { "key": "bot_token", "operator": "!=" }
+  ]
+  ```
+
+  On text `>=` is "starts with" and `<=` is "ends with". Rows on one key are alternatives and the first that matches wins, so an address that starts or ends with a space, a tab or a line break is replaced with `{ "padded": true }`, and any other passes the `!=` row as it is. The `email[padded]` row, with `=` and no `value`, passes only when there is no `padded` in it, so a padded address fails the condition with `CONDITION_FAILED` and `"keys": ["email[padded]"]`.
 - **Two confirmations in the same moment.** A read by an index can miss a record posted a moment before (see [A record posted once](/tickets/actions.md#a-record-posted-once)), so two links for the same address that are opened at the same moment can both send.
 - **The record ID is the proof.** It holds five random characters beside its time, about 900 million possibilities for each millisecond, and every guess costs a solved bot check. That is enough for a discount code, not for something that must withstand a determined attacker.
 - **A send that fails leaves the address marked.** The post comes before the e-mail, so if the send fails for good (the month's sends are used up, say), the address is in `mail_sent` without having got the e-mail. Delete that record to let the visitor ask again.
@@ -1353,7 +1368,8 @@ Customers write to your support address. Every e-mail goes to an AI model, which
             }
           }
         ]
-      }
+      },
+      "retry": true
     }
   ]
 }
@@ -1373,7 +1389,11 @@ In this run `${body}` is the e-mail:
   "message_id": "<a1b2c3@example.com>",
   "in_reply_to": "",
   "references": "",
-  "attachments": []
+  "attachments": [],
+  "spf": "PASS",
+  "dkim": "PASS",
+  "dmarc": "PASS",
+  "envelope_from": "bounce-7@mail.example.com"
 }
 ```
 
@@ -1385,11 +1405,11 @@ In this run `${body}` is the e-mail:
 
 ### The condition
 
-`"event": { "type": "email_received" }`. On the dashboard: **Runs on**, **An e-mail comes to the project's alias**. The ticket runs once for each e-mail that reaches the alias. Spam, e-mails from `mail.skapi.com` addresses, and replies a program wrote by itself, such as an out-of-office reply, are dropped before any ticket, so the ticket's own answer cannot start it again. See [An e-mail to your project](/tickets/conditions.md#an-e-mail-to-your-project).
+`"event": { "type": "email_received" }`. On the dashboard: **Runs on**, **An e-mail comes to the project's alias**. The ticket runs once for each e-mail that reaches the alias. Spam, e-mails from `mail.skapi.com` addresses, and replies a program wrote by itself, such as an out-of-office reply, are dropped before any ticket, so the ticket's own answer cannot start it again. The answer itself carries `Auto-Submitted: auto-replied`, so the customer's out-of-office reply does not answer it either. See [An e-mail to your project](/tickets/conditions.md#an-e-mail-to-your-project).
 
 ### The actions
 
-The `request` sends the e-mail's text to the model. `${body[text]}` is the whole text, however long; an HTML-only e-mail arrives as plain text.
+The `request` sends the e-mail's text to the model. `${body[text]}` is the whole text, however long; an HTML-only e-mail arrives as plain text. The model must answer within 10 seconds, the default timeout of a `request`; a slower answer fails the run with `REQUEST_FAILED` and `reason: "timeout"`. `"retry": true` tries the call again (each try is a new call, which the provider may charge for). For a slow model add `"timeout": 20`, or up to 25 seconds, to the `request` ([A slow API](/tickets/actions.md#a-slow-api-timeout)); the whole run still has 25 seconds.
 
 The `convert` parses the JSON the model answers ([Reading the JSON an AI model answers](/tickets/actions.md#reading-the-json-an-ai-model-answers)). The Check answer goes on only when `needs_human` is `false`; otherwise the chain stops, nothing is sent, and the Log tab shows the run as failed with `CONDITION_FAILED`, which is your list of e-mails to answer yourself.
 
@@ -1413,7 +1433,7 @@ Only after the forward is confirmed, keep the ticket to the senders you mean. Fo
 ]
 ```
 
-`<=` on text is "ends with", and it compares letters exactly: `Ada@Example.com` does not end with `@example.com`. An e-mail from any other address then runs nothing, costs nothing and is not logged; that is also why the row comes after the confirmation code, which comes from your mail service's own address.
+`<=` on text is "ends with", and it compares letters exactly: `Ada@Example.com` does not end with `@example.com`. An e-mail from any other address then runs nothing, costs nothing and is not logged; that is also why the row comes after the confirmation code, which comes from your mail service's own address. To keep out someone who writes a client's address as theirs, add a `dmarc` row as well ([Keeping out a forged sender](/tickets/conditions.md#an-e-mail-to-your-project)), once the Log tab shows that forwarded e-mails pass it.
 
 ### Things to know
 

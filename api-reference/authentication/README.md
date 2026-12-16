@@ -334,6 +334,8 @@ getProfile(
 ): Promise<null | UserProfile>
 ```
 
+Resolves `null` when no user is signed in. With `refreshToken: true` it also resolves `null`, instead of rejecting, when the refresh fails (for example with no network); the user may still be signed in, which `getProfile()` without the option tells.
+
 See [UserProfile](/api-reference/data-types/README.md#userprofile)
 
 ## logout

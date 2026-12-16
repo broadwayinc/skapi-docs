@@ -29,10 +29,12 @@ skapi.getProfile({ refreshToken: true }).then(profile=>{
   console.log(profile); // Updated user's information
 
   if(profile === null) {
-    // The user is not logged in
+    // The user is not logged in, or the refresh failed (for example with no network)
   }
 })
 ```
+
+With `refreshToken: true`, `null` also means the refresh failed, so the user may still be logged in: `getProfile()` without the option tells.
 
 This can be useful when the user needs to get their updated profile when it's updated from another device, or admin might have made change to the users profile, or you just want your users to update their token for some other security reasons.
 

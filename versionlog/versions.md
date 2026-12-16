@@ -1,6 +1,22 @@
 # Version History
 
-### Current version: 2.9.5
+### Current version: 2.9.6
+
+**2.9.6**
+
+New, for tickets. These run on the server, so a ticket can use them whatever SDK version the app has; this version adds their types.
+
+- **A `request` can wait longer.** `timeout` sets the seconds each HTTP call of a `request` may take, from 1 to 25 (10 when not given), for an API that answers slowly, such as an AI model. A call never waits longer than the run's 25 seconds have left. See [A slow API](/tickets/actions.md#a-slow-api-timeout).
+- **`send_email` can set the Reply-To.** `reply_to` is one address, or a reference that gives one, where replies go instead of the project's e-mail address. The From stays the project's alias. See [`send_email`](/tickets/actions.md#mail-send-an-e-mail).
+- **`calculate` can count.** `"op": "count"` answers how many items a list holds, such as the records a `get_records` read (`"values": "${response[list]}"`), or how many keys an object has. See [Counting items](/tickets/actions.md#counting-items).
+- **`convert` can read a form.** `"to": "value_from_form"` turns form text (`application/x-www-form-urlencoded`), such as the body of a webhook that posts a form, into an object, reading bracket keys the way a form-encoded `request` body writes them. See [Reading a form-encoded body](/tickets/actions.md#reading-a-form-encoded-body).
+- **An e-mail run reads the sender checks.** The `${body}` of an `email_received` run has four more fields: `spf`, `dkim` and `dmarc`, the receiving server's verdicts (`PASS`, `FAIL`, `GRAY`, `PROCESSING_FAILED`, or `null`), and `envelope_from`, the SMTP envelope sender. A `body` row on `dmarc` keeps out a forged `From`. See [An e-mail to your project](/tickets/conditions.md#an-e-mail-to-your-project).
+
+Changed, for tickets:
+
+- **A `send_email` no longer trims its address.** A `to` with spaces at either end once filled in, such as `" ana@example.com"`, fails the action with `"to" has spaces around it. Trim the address before it reaches the ticket.`, where it was trimmed before. A record posted with the same value keeps the spaces in its unique ID and index, so trimming only the send hid the mismatch. Trim the address before it reaches the ticket, in the page or with a condition row; see [E-mail to a Visitor Without an Account](/tickets/examples.md#what-this-does-and-does-not-guarantee).
+- **Every e-mail a `send_email` sends is marked as sent by a program.** It carries `Auto-Submitted: auto-replied` when it answers an e-mail and `Auto-Submitted: auto-generated` otherwise, so an out-of-office reply does not answer it. Nothing else in the e-mail changes.
+- **Two more failures are logged.** A failed `signature` on a ticket with `return200`, whose sender gets `200` whatever fails, and a call refused because the project's database storage is full. The answers are unchanged. See [What Gets Logged](/tickets/errors.md#what-gets-logged).
 
 **2.9.5**
 

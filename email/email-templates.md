@@ -296,7 +296,7 @@ An **optional** one is filled in wherever you use it.
 - **`${name}`**: User's name from the profile. If the user has not set their name, it will be replaced with empty string.
 - **`${email}`**: The address the e-mail is sent to: the user's email address, or the address a subscription confirmation goes to.
 
-A placeholder's value is always inserted as **text**. A user's name, email address or password can hold any characters, and characters such as `<`, `>` and `&` show exactly as the user typed them, so a value can never add a link, an image or any other markup to your template. In the subject line, a line break in a value becomes a space.
+A placeholder's value is always inserted as **text**. A user's name, email address or password can hold any characters, and characters such as `<`, `>` and `&` show exactly as the user typed them, so a value can never add a link, an image or any other markup to your template. In the subject line, a line break in a value becomes a space. In the HTML body a line break in a value stays a plain line break, which HTML shows as a space: put the placeholder inside an element with `style="white-space: pre-wrap"`, such as `<p style="white-space: pre-wrap">${reply}</p>`, to keep the lines.
 
 The newsletter subscription confirmation is sent to an email address rather than to a user account, so it has no `${name}`; its `${email}` is that address.
 

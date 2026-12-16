@@ -23,7 +23,7 @@ There are twelve actions:
 | `send_email` | `mail` | send a custom e-mail to one address or one user | the SUCCESS text of the send |
 | `send_newsletter` | `nlsd` | send a stored newsletter to a group | the SUCCESS text of the send |
 | `send_notification` | `push` | send a push notification to users | the SUCCESS text of the send |
-| `convert` | `conv` | convert a value to or from base64 or JSON text | the converted value |
+| `convert` | `conv` | convert a value to or from base64 or JSON text, or read form text | the converted value |
 | `calculate` | `calc` | calculate with numbers, number text and dates | the result: `{ result }` |
 | `respond` | `resp` | answer the caller now, then stop or go on later | |
 | `check_answer` | `cond` | Check answer: rows on the enclosing action's answer | |
@@ -69,8 +69,8 @@ There is no rollback. When the second action fails, the record the first one pos
 
 - At most **50 actions** in the whole tree of a ticket, error chains and nested chains included, nested at most **8** deep. The dashboard enforces both while you edit.
 - The whole consumption must finish within **25 seconds** of the request. Before each action and each HTTP call the engine checks what is left; when the budget is gone, the consumption fails with `TIMEOUT` for the action about to run, that action's `err` chain is skipped, and the failure is logged.
-- Each HTTP call of a `request` action has a **10 second** timeout, answered as `REQUEST_FAILED` with `reason: "timeout"`.
-- A `request` that calls a ticket waits until that ticket answers: at the end of its run, or at a Respond. Past the 10 seconds the calling action fails with `REQUEST_FAILED` and `reason: "timeout"`, while the called ticket keeps running.
+- Each HTTP call of a `request` action has a **10 second** timeout, or the `request`'s own [`timeout`](#a-slow-api-timeout) of 1 to 25 seconds, and never waits longer than the 25 seconds have left. A call that takes longer is answered as `REQUEST_FAILED` with `reason: "timeout"`.
+- A `request` that calls a ticket waits until that ticket answers: at the end of its run, or at a Respond. Past its timeout the calling action fails with `REQUEST_FAILED` and `reason: "timeout"`, while the called ticket keeps running.
 
 ## What is Templated
 
@@ -80,7 +80,7 @@ An action's parameters are templated right before it runs, by the rules in [Temp
 |---|---|
 | `request` | `url`, `headers`, `data`, `params` |
 | `set_access_group`, `grant_record_access`, `post_record`, `get_records` | every key of `exe` but `condition` and `actions` |
-| `send_email` | `to`, `user_id`, `placeholders`, `in_reply_to`, `references` |
+| `send_email` | `to`, `user_id`, `placeholders`, `in_reply_to`, `references`, `reply_to` |
 | `send_notification` | `user_id`, `title`, `body` |
 | `convert` | `value`; `to` is written out |
 | `calculate` | `values`; `op` is written out |
@@ -88,7 +88,7 @@ An action's parameters are templated right before it runs, by the rules in [Temp
 | `send_newsletter` | nothing: the group and the newsletter ID are written out |
 | `check_answer` | nothing: its parts are rows, compared as written |
 
-A `request` action's `method` is one of the [seven methods](#req-http-request-with-its-own-condition-and-chain) and `secretName` is the literal name of a Secret Key; neither holds a reference. The `actions` of a Then chain are templated when each of them runs, where `${response}` reads the answer, and the rows of a Check answer are literal wherever it sits. Two things apply to a `request` only: a value interpolated into its `url` is [percent-encoded](#url-and-address-rules), and `${CLIENT_SECRET}` resolves in its `headers`, `data` and `params` values when it names a Secret Key (see [Sending a Secret Key](#sending-a-secret-key)).
+A `request` action's `method` is one of the [seven methods](#req-http-request-with-its-own-condition-and-chain), `secretName` is the literal name of a Secret Key and `timeout` a number written out; none of them holds a reference. The `actions` of a Then chain are templated when each of them runs, where `${response}` reads the answer, and the rows of a Check answer are literal wherever it sits. Two things apply to a `request` only: a value interpolated into its `url` is [percent-encoded](#url-and-address-rules), and `${CLIENT_SECRET}` resolves in its `headers`, `data` and `params` values when it names a Secret Key (see [Sending a Secret Key](#sending-a-secret-key)).
 
 Templating only touches string **values**, never object keys. `"amount": "${body[payment][amount_total]}"` becomes the number the request carried; `"table": "orders"` stays the text `orders`.
 
@@ -180,7 +180,7 @@ A ticket that runs when a record is created (`"event": { "type": "record_created
 The record is described the way `postRecord()` takes it:
 
 - **Where it goes.** `table` is the table, as `{ "name": "orders", "access_group": "admin" }` or a plain name such as `"orders"`, which is read as `{ "name": "orders" }`. `access_group` is who can read the record: `"public"`, `"authorized"`, `"admin"`, `"private"` or a number from 0 to 99; left out, the record is public on a create and unchanged on an update, and `"private"` needs `user_id`. `table.subscription` holds the subscription flags, needs `user_id`, and `null` clears them on an update. See [Creating Records](/database/create.md), [Access Restrictions](/database/access-restrictions.md) and [Subscription options](/database/subscription.md#subscription-options-overview).
-- **What it holds.** `data` is the record's data, any JSON. `index` is one `{ "name", "value" }` pair to query the record by, the value text, a number or a boolean. `tags` is a list of tags. See [Indexing](/database/indexing.md) and [Tags](/database/tags.md).
+- **What it holds.** `data` is the record's data, any JSON. `index` is one `{ "name", "value" }` pair to query the record by, the value text, a number or a boolean. `tags` is a list of tags; on an update it replaces the record's tags. See [Indexing](/database/indexing.md) and [Tags](/database/tags.md).
 - **Which record.** `unique_id` is a name of your own for the record, and one record in the project can have it at a time: a post with a unique ID that a record already has is refused, and never updates that record ([A record posted once](#a-record-posted-once)). `record_id` updates a record instead of creating one, and takes the record's ID or its unique ID. See [Unique ID](/database/unique-id.md) and [Updating Records](/database/update-record.md).
 - **Relations and flags.** `reference` is the record ID or unique ID of a record this one refers to, `source` the rules for the records that reference this one, and `readonly: true` makes the record read-only, which needs `user_id`. See [Referencing](/database/referencing.md), [Reference source settings](/database/referencing.md#reference-source-settings-in-postrecord) and [Readonly Record](/database/update-record.md#readonly-record).
 - **The notification.** `notification`, as `{ "title": "...", "body": "..." }`, is the text of the push notification the uploader's subscribers get when the record is created with `table.subscription.notify_subscribers`. Both are needed, together at most 3072 bytes. Without it subscribers see a default text, and it is ignored on an update. See [Notifications](/database/subscription.md#notifications).
@@ -444,7 +444,7 @@ What [`getRecords()`](/api-reference/database/README.md#getrecords) resolves wit
 
 `${response[list][0][data][amount]}` reads the first record's amount, `${response[list][0][user_id]}` its uploader, and a Check answer row with the key `list[0][record_id]` checks or captures its id. Each record carries the other fields a [posted record](#what-response-holds) does.
 
-- **Nothing found is not a failure.** A `table` or `reference` query that matches nothing answers an empty `list` with `endOfList` `true`, and the chain goes on. To stop when there is no record, put a Check answer row on `list[0][record_id]` in the Then chain, as in the example. A reference to a record that is not there, such as `${response[list][0][record_id]}` on an empty list, fails the action that reads it with `PATH_NOT_FOUND`.
+- **Nothing found is not a failure.** A `table` query that matches nothing, a table never posted to included (a misspelt name too), answers an empty `list` with `endOfList` `true`, and the chain goes on. So does a `reference` to a record that nothing references. A `reference` given as a unique ID that no record has fails the action with `NOT_EXISTS`. To stop when there is no record, put a Check answer row on `list[0][record_id]` in the Then chain, as in the example. A reference to a record that is not there, such as `${response[list][0][record_id]}` on an empty list, fails the action that reads it with `PATH_NOT_FOUND`.
 - **A record named by its ID must exist.** With `record_id` or `unique_id`, a record that does not exist fails the action with `ACTION_FAILED` and `detail: { "code": "NOT_EXISTS", ... }`, and its `err` chain runs. That failure is not retried.
 - **More records than one read holds.** `endOfList` is `false` and `startKey` holds the place to go on from. A chain has no loop, so the next page is read by a later run: the ticket calls its own POST link with `${response[startKey]}` in a JSON body, and that run reads with `"startKey": "${body[startKey]}"`. See [Walking a List](/tickets/examples.md#walking-a-list) for a ticket that calls itself.
 
@@ -462,6 +462,7 @@ Sends one HTTP request from the server and can run more actions on its answer. T
     headers?: { [name: string]: string };            // request headers, values templated; Host and X-Skapi-Ticket cannot be set
     data?: any;                                      // the request body, on POST, PUT and PATCH only: JSON with a content-type: application/json header, form encoded otherwise (nested values under bracket keys)
     params?: { [key: string]: any };                 // the query string, on every method; a value that is not text is sent as compact JSON
+    timeout?: number;                                // seconds each HTTP call may take, 1 to 25, written out; default 10
     actions?: TicketAction[];                        // the Then chain, run on an answer below 300: ${response} is the response
   };
   err?: TicketAction[];                              // error chain
@@ -469,7 +470,7 @@ Sends one HTTP request from the server and can run more actions on its answer. T
 }
 ```
 
-`url`, `headers`, `data` and `params` are templated right before the call ([What is Templated](#what-is-templated)); `method` and `secretName` are used as written, and each nested action is templated when it runs. On the dashboard the card has **URL**, **Method**, **Secret key**, **Headers** and **Query** (JSON objects) and **Data**, the request body, shown for POST, PUT and PATCH. Any other key is refused when the ticket is registered, with `Unknown key "<key>" in "actions[0].exe".`.
+`url`, `headers`, `data` and `params` are templated right before the call ([What is Templated](#what-is-templated)); `method`, `secretName` and `timeout` are used as written, and each nested action is templated when it runs. On the dashboard the card has **URL**, **Method**, **Secret key**, **Headers** and **Query** (JSON objects), **Data**, the request body, shown for POST, PUT and PATCH, and **Timeout**, in seconds. Any other key is refused when the ticket is registered, with `Unknown key "<key>" in "actions[0].exe".`.
 
 `method` is one of `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` and `OPTIONS`. Any other name, `CONNECT` and `TRACE` included, is refused when the ticket is registered, with `"actions[0].exe.method" should be one of GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS.` `data` is sent as the body of a `POST`, a `PUT` and a `PATCH`; on the other four methods no body is sent, whatever `data` holds. The answer to a `HEAD` has no body, so its `${response[body]}` is empty text.
 
@@ -515,6 +516,28 @@ A header name must be ASCII, with no `:`, line break or NUL. A header value cann
 - the text of a value outside its `${...}` references (a `$${...}` counts as the `${...}` it writes): `"actions[0].exe.headers.X-Name": the "X-Name" header cannot be sent: a header value cannot hold line breaks, NUL or characters outside Latin-1 (send such values in the body).` The message never quotes the value.
 
 What a reference fills in is known only when the call is made, and a value read from the request easily breaks the rule (a customer name in Korean, say). Such a call fails with `REQUEST_FAILED` and `detail: { "reason": "invalid_header", "header": "<name>" }` before anything is sent, with the same rule in its message: `The "X-Name" header of the request to "api.example.com" cannot be sent: a header value cannot hold line breaks, NUL or characters outside Latin-1 (send such values in the body).` Send such values in the body.
+
+### A slow API: `timeout`
+
+Each HTTP call waits **10 seconds** for its answer. An API that takes longer, such as an AI model writing a long answer, needs `timeout`: the seconds each call of this `request` may take, a number from 1 to 25, written out.
+
+```json
+{
+  "act": "request",
+  "exe": {
+    "url": "https://ai.example.com/v1/answer",
+    "method": "POST",
+    "headers": { "content-type": "application/json" },
+    "data": { "prompt": "${body[text]}" },
+    "timeout": 20
+  },
+  "retry": true
+}
+```
+
+- The whole run still has [25 seconds](#limits-and-the-time-budget), and a call never waits longer than the run has left: a call with `"timeout": 20` that starts 10 seconds into the run waits at most 15.
+- A call that takes longer fails with `REQUEST_FAILED` and `detail: { "reason": "timeout" }`. With `retry: true` it is tried again while the budget holds the pause and a second more, each try with what is left: `"timeout": 20` gives a first try of 20 seconds and a second of about 4, and the default of 10 gives tries of 10, 10 and about 2.
+- Registration refuses anything else, a reference included: `"actions[0].exe.timeout" should be a number of seconds from 1 to 25, written out: how long each HTTP call of this request may take. A run has 25 seconds in all, so a call never waits longer than the run has left.`
 
 ### Failures and the answer
 
@@ -649,18 +672,21 @@ exe: {
   placeholders?: { [name: string]: string | number | boolean }; // values for the template's own ${name} placeholders, templated
   in_reply_to?: string;                              // a message ID, templated: the e-mail answers that e-mail, in its conversation
   references?: string;                               // message IDs separated by spaces, templated; in_reply_to's ID when not given
+  reply_to?: string;                                 // one e-mail address, templated: the Reply-To; the project's e-mail address when not given
   actions?: TicketAction[];                          // the Then chain, reading the SUCCESS text as ${response}
 }
 ```
 
 Sends one e-mail from the project's email alias: the custom template `template` names, with its subject, to the address `to` resolves to, or to the user `user_id` names. An action has exactly one of `to` and `user_id`. Registration refuses one that has both with `"actions[0].exe" takes "to" or "user_id", not both.`, and one that has neither. Custom templates are the **Custom** tab of the `Automated Emails` page: a template sent to that tab's address like any other, identified by its **template ID** rather than set in use. See [Custom e-mails](/email/email-templates.md#custom-e-mails).
 
-- **The project needs an email alias.** The e-mail goes out from the alias, never from the project ID. Register it on the project's `Settings` page. The e-mail's From is `<alias>@mail.skapi.com` under the project's name, and its Reply-To is the project's e-mail address, the project owner's, so a reply goes to the owner's inbox. The action cannot change either of them. On a project that has none the action fails with `ACTION_FAILED`, code `INVALID_REQUEST` and `Register an email alias first. A ticket sends its e-mails from the project's alias: set one on the project's Settings page.`, whichever of `to` and `user_id` it has. It fails before the template is read or the user looked up: nothing is sent, counted or skipped, it is not retried, and its `err` chain runs. A newly registered alias reaches a ticket within a minute.
+- **The project needs an email alias.** The e-mail goes out from the alias, never from the project ID. Register it on the project's `Settings` page. The e-mail's From is `<alias>@mail.skapi.com` under the project's name, and the action cannot change it. Its Reply-To is the project's e-mail address, the project owner's, so a reply goes to the owner's inbox, unless `reply_to` names another address. On a project that has none the action fails with `ACTION_FAILED`, code `INVALID_REQUEST` and `Register an email alias first. A ticket sends its e-mails from the project's alias: set one on the project's Settings page.`, whichever of `to` and `user_id` it has. It fails before the template is read or the user looked up: nothing is sent, counted or skipped, it is not retried, and its `err` chain runs. A newly registered alias reaches a ticket within a minute.
 - **`template`** is the template ID, written out, never a reference, and the template must be on the Custom tab when the ticket is registered; otherwise registration is refused with `"actions[0].exe.template": no custom e-mail template with this ID. Send the template to the Custom address on the Automated Emails page first; its ID is in the reply and on the Custom tab.` A template deleted after registration fails the action with `ACTION_FAILED` when it runs.
-- **`to`** is templated and must be one e-mail address once filled in; anything else fails the action with `ACTION_FAILED`.
+- **`to`** is templated and must be one e-mail address once filled in, used as it is: letter case is kept, and nothing is trimmed. An address with spaces at either end (a space, a tab or a line break), such as `" ana@example.com"`, fails the action with `ACTION_FAILED`, code `INVALID_PARAMETER` and `"to" has spaces around it. Trim the address before it reaches the ticket.`; anything else that is not one address fails with `"to" is not an e-mail address once its references are filled in.`. Neither is retried. An address written out in the ticket is trimmed when the ticket is registered.
+- **`reply_to`**, optional and templated, is the e-mail's Reply-To: one e-mail address, checked like `to` once filled in (spaces at either end fail with `"reply_to" has spaces around it. Trim the address before it reaches the ticket.`). Without it, replies go to the project's e-mail address. Use it when replies belong in another inbox, such as `"reply_to": "help@example.com"`. Registration refuses an empty value and a value written out that is not one address.
 - **`user_id`** is templated and names a user of this project in place of an address; see [Sending to a user](#sending-to-a-user).
 - **`in_reply_to`** and **`references`**, both optional and templated, make the e-mail a reply in a conversation: they set its `In-Reply-To` and `References` headers, which mail programs use to show it under the e-mail it answers. `in_reply_to` is one message ID, such as `<a1b2c3@example.com>` (the brackets may be left out), and `references` is message IDs separated by spaces; without `references`, it is the `in_reply_to` ID. An empty value sets nothing. Once filled in, `in_reply_to` gives its first message ID and `references` every one, in `<id>` form, and what is not a message ID is left out: a value with none sets no header, and the e-mail is still sent. A value written out without a reference is checked when the ticket is registered. In a ticket that runs on an [e-mail to your project](/tickets/conditions.md#an-e-mail-to-your-project), use `"in_reply_to": "${body[message_id]}"` and `"references": "${body[references]} ${body[message_id]}"`, with a template whose subject is `Re: ${subject}` and `"placeholders": { "subject": "${body[subject]}" }`. See [Answering E-mails Sent to Your Project](/tickets/examples.md#answering-e-mails-sent-to-your-project).
 - **`placeholders`** fills the template's own placeholders: a key is a placeholder's name as written in the template without `${ }`, and its value is templated. `${service_name}` and `${email}`, the recipient, are filled in by default, and with `user_id` so is `${name}`, the user's name. A key of the same name overrides them. The key `link` is the exception to the naming: its value replaces the link placeholder `https://link.skapi.com` wherever the template has it (as a link's URL or as text), and a `${link}` in the template stays as written. Up to 30, names of letters, digits and `_`, values text, numbers or booleans. A value is inserted as text, never as markup.
+- **Marked as sent by a program.** Every e-mail a `send_email` sends carries the header `Auto-Submitted: auto-replied` when it answers an e-mail (its `in_reply_to` is not empty once filled in, or the ticket runs on an [e-mail to your project](/tickets/conditions.md#an-e-mail-to-your-project)), and `Auto-Submitted: auto-generated` otherwise ([RFC 3834](https://www.rfc-editor.org/rfc/rfc3834)). An out-of-office reply or another program that answers mail by itself does not answer such an e-mail, so a ticket that answers e-mails does not end up in a loop with one.
 - Counts as **one e-mail send** of the project's month, like a newsletter to one subscriber: the plan's monthly sends, the Trial owner cap and the complaint shutoff apply, and a refusal fails the action with `QUOTA_EXCEEDED` (`detail: { "field": "emlsd" }`), its `err` chain running. See [Sending limits](/email/newsletters.md#sending-limits).
 - Once the e-mail is queued the action is done: should counting the send fail afterwards, the action still answers SUCCESS, its log row carries a `warning`, and Skapi is told. A retry never sends an e-mail twice.
 
@@ -694,7 +720,7 @@ Use one of these instead:
 
 *A Send e-mail card names a template of the Custom tab by its ID and the recipient with a reference; a Send newsletter card picks a group and names one of its stored newsletters by ID.*
 
-On the dashboard the **Send e-mail** card has **Template ID**, copied from the Template ID column of the Custom tab, **Send to**, which picks **An address** or **A user** and shows **To** or **User ID**, **In reply to** and **References**, and **Placeholders** as name and value rows.
+On the dashboard the **Send e-mail** card has **Template ID**, copied from the Template ID column of the Custom tab, **Send to**, which picks **An address** or **A user** and shows **To** or **User ID**, **In reply to** and **References**, **Reply to**, and **Placeholders** as name and value rows.
 
 ### Sending to a user
 
@@ -789,12 +815,12 @@ To notify everyone who subscribed to a user, post a record as that user with `ta
 ```ts
 exe: {
   value: any;                                        // the value to convert, any JSON, templated
-  to: "base64" | "base64url" | "text_from_base64" | "text_from_base64url" | "value_from_json" | "json_text";  // written out
+  to: "base64" | "base64url" | "text_from_base64" | "text_from_base64url" | "value_from_json" | "json_text" | "value_from_form";  // written out
   actions?: TicketAction[];                          // the Then chain, reading the converted value as ${response}
 }
 ```
 
-Turns one value into another form: base64 text, the text a base64 value holds, the value a JSON text holds, or JSON text. It answers the converted value, which its Then chain reads as `${response}`, and as `${response[key]}` when the answer is an object or a list.
+Turns one value into another form: base64 text, the text a base64 value holds, the value a JSON text holds, JSON text, or the object a form text holds. It answers the converted value, which its Then chain reads as `${response}`, and as `${response[key]}` when the answer is an object or a list.
 
 - **`value`** is any JSON and is templated. A value that is one whole reference keeps its type, so `"${response[body]}"` can be an object; text with a reference inside it is text. It is required, and `null` counts as a value.
 - **`to`** names the conversion and is written out, never a reference:
@@ -807,6 +833,7 @@ Turns one value into another form: base64 text, the text a base64 value holds, t
 | `text_from_base64url` | the same for the URL-safe alphabet. Padding is accepted too. |
 | `value_from_json` | the value a JSON text holds: an object, a list, text, a number, `true`, `false` or `null`. Only text is parsed: a value that is already parsed (an object, a list, a number, `true`, `false` or `null`), such as `${body}` or `${response[body]}`, is answered as it is. See [JSON parsed for you](/tickets/conditions.md#json-parsed-for-you). |
 | `json_text` | the value as compact JSON text, with no spaces between items. Text becomes a quoted JSON string. |
+| `value_from_form` | the object a form text (`application/x-www-form-urlencoded`) holds, such as the body of a form-encoded webhook. The value must be text. See [Reading a form-encoded body](#reading-a-form-encoded-body). |
 
 A value that cannot be converted fails the action with `ACTION_FAILED` and code `INVALID_PARAMETER`, and the action is never retried, since the same value fails the same way. The message names the conversion and says what was wrong, but never shows the value, which may be private:
 
@@ -817,9 +844,10 @@ Convert "text_from_base64": the value is not text, so it is not base64.
 Convert "value_from_json": the value is not JSON text.
 Convert "value_from_json": the JSON text is nested too deeply to read.
 Convert "base64": the value holds characters that cannot be written as UTF-8 text.
+Convert "value_from_form": the value is not text, so it is not form text.
 ```
 
-With `text_from_base64url` the messages name it and say `base64url`. `NaN` and `Infinity` are not JSON, so `value_from_json` refuses them. The `err` chain runs as it does for any action. Registration refuses `retry: true` (`"actions[0].retry": a Convert cannot be retried.`), a missing `value` (`"actions[0].exe.value" is required: the value to convert, written out or as a reference.`), a `to` that is not one of the six (`"actions[0].exe.to" should be one of base64, base64url, text_from_base64, text_from_base64url, value_from_json, json_text.`) and any other key.
+With `text_from_base64url` the messages name it and say `base64url`. `NaN` and `Infinity` are not JSON, so `value_from_json` refuses them. The `err` chain runs as it does for any action. Registration refuses `retry: true` (`"actions[0].retry": a Convert cannot be retried.`), a missing `value` (`"actions[0].exe.value" is required: the value to convert, written out or as a reference.`), a `to` that is not one of the seven (`"actions[0].exe.to" should be one of base64, base64url, text_from_base64, text_from_base64url, value_from_json, json_text, value_from_form.`) and any other key.
 
 The converted value is the action's answer, so the [log](/tickets/errors.md) keeps it as it keeps every answer, cut to the same size: a value a `convert` decodes appears in the log row, like the response of a `request`.
 
@@ -862,6 +890,65 @@ A model asked for JSON answers it as text inside its response. Parse that text, 
 
 When the model answers something that is not JSON, the `convert` fails with `Convert "value_from_json": the value is not JSON text.` and its `err` chain answers the caller. A Check answer in the `convert`'s Then chain, such as `{ "key": "category", "operator": "=", "value": "billing" }`, checks a field before anything else runs.
 
+### Reading a form-encoded body
+
+Some senders post their webhooks as a form (`application/x-www-form-urlencoded`) instead of JSON, as in `type=payment.completed&payment[id]=pay_a1B2c3&payment[amount]=4200`. `${body}` of such a request is that text, so a `body` row or `${body[payment][id]}` finds nothing in it. Convert it with `value_from_form`, then read its fields in the Then chain:
+
+```json
+{
+  "act": "convert",
+  "exe": {
+    "value": "${body}",
+    "to": "value_from_form",
+    "actions": [
+      {
+        "act": "check_answer",
+        "exe": {
+          "response": [
+            { "key": "type", "operator": "=", "value": "payment.completed" },
+            { "key": "payment[id]", "placeholder": "PAYMENT" }
+          ]
+        }
+      },
+      {
+        "act": "post_record",
+        "exe": {
+          "table": { "name": "payments", "access_group": "admin" },
+          "unique_id": "payment-${placeholder[PAYMENT]}",
+          "data": { "amount": "${response[payment][amount]}" }
+        }
+      }
+    ]
+  }
+}
+```
+
+The `convert` answers `{ "type": "payment.completed", "payment": { "id": "pay_a1B2c3", "amount": "4200" } }`. It reads a form the way a [form-encoded `request` body](#a-form-encoded-body) is written, so a nested object or a list of objects reads back in the same shape (every value as text):
+
+| in the form | in the answer |
+|---|---|
+| `quantity=1` | `"quantity": "1"`: every value is text; convert a number with a [`calculate`](#calc-calculate-with-numbers) when you need one |
+| `name=Ana+Lee` and `note=50%25` | `"name": "Ana Lee"` and `"note": "50%"`: `+` is a space and `%XX` escapes are read as UTF-8 |
+| `metadata[user_id]=u1` | `"metadata": { "user_id": "u1" }` |
+| `items[0][price]=p1&items[1][price]=p2` | `"items": [{ "price": "p1" }, { "price": "p2" }]`: keys `0`, `1` ... in a row make a list |
+| `expand=a&expand=b` | `"expand": ["a", "b"]`: a name given more than once is a list |
+| `expand[]=a` | `"expand": ["a"]`: a name ending in `[]` is always a list |
+| `flag` | `"flag": ""`: a name without `=` is empty text |
+| `=x` | `"": "x"`: an empty name is kept as the key `""` |
+| `a[b=1` and `[x]=1` | `"a[b": "1"` and `"[x]": "1"`: a name whose brackets do not close, or that starts with one, is a plain name |
+
+A form nests at most **32 levels** deep, as a form-encoded `request` body does. Text that is not a form fails the action with `ACTION_FAILED` and code `INVALID_PARAMETER`, and the message says why, never showing the value:
+
+```
+Convert "value_from_form": the value is not form text: a "%" in it is not followed by two hexadecimal digits.
+Convert "value_from_form": the value is not form text: an escape in it is not UTF-8 text.
+Convert "value_from_form": a name in the form holds a value and keys under it at once.
+Convert "value_from_form": a name in the form has "[]" before its end; "[]" may only end a name.
+Convert "value_from_form": the form is nested deeper than 32 levels.
+```
+
+A `signature` condition reads the request's raw text, so a form-encoded webhook is checked before any convert runs. The condition's `body` rows cannot read inside a form: check its fields with a Check answer in the `convert`'s Then chain, as above.
+
 ### Encoding a value in base64
 
 Some APIs want a value sent in base64. Here the request's `document` object is sent as the base64 of its JSON text:
@@ -889,19 +976,19 @@ Some APIs want a value sent in base64. Here the request's `document` object is s
 
 ### On the dashboard
 
-The **Convert** card has **Convert to** and **Value**. The value's type is picked next to it: **Reference**, **Text**, **Number**, **Boolean**, **JSON** or **null**.
+The **Convert** card has **Convert to** and **Value**. The value's type is picked next to it: **Reference**, **Text**, **Number**, **Boolean**, **JSON** or **null**. **Value from form text (parse)** is `value_from_form`.
 
 ## `calculate` (short code `calc`): calculate with numbers {#calc-calculate-with-numbers}
 
 ```ts
 exe: {
-  op: "add" | "subtract" | "multiply" | "divide" | "remainder" | "min" | "max" | "abs" | "round" | "floor" | "ceil";  // written out
+  op: "add" | "subtract" | "multiply" | "divide" | "remainder" | "min" | "max" | "abs" | "round" | "floor" | "ceil" | "count";  // written out
   values: any;                                      // a list of values, or one value; templated
   actions?: TicketAction[];                         // the Then chain, reading { result } as ${response}
 }
 ```
 
-Does arithmetic on the values a ticket holds or reads: the time since a record was posted, a total from a price and a quantity, the biggest of a list. It answers `{ "result": <number> }`: the number sits under the key `result`. To use the number, read `${response[result]}` in the Calculate's own Then chain; see [Reading the result](#reading-the-result).
+Does arithmetic on the values a ticket holds or reads: the time since a record was posted, a total from a price and a quantity, the biggest of a list, how many records a read found. It answers `{ "result": <number> }`: the number sits under the key `result`. To use the number, read `${response[result]}` in the Calculate's own Then chain; see [Reading the result](#reading-the-result).
 
 - **`op`** is written out, never a reference:
 
@@ -916,10 +1003,42 @@ Does arithmetic on the values a ticket holds or reads: the time since a record w
 | `abs` | one value without its sign |
 | `floor`, `ceil` | one value rounded down or up to a whole number: `-1.5` floors to `-2` |
 | `round` | one value rounded to a whole number, or to the number of decimal places the second value gives (`3.14159` and `2` answer `3.14`; `1234` and `-2` answer `1200`). Halves round away from zero: `2.5` is `3`, `-2.5` is `-3` |
+| `count` | how many items one list holds, or how many keys one object has: `0` for an empty one. It reads no numbers; see [Counting items](#counting-items) |
 
   Registration also takes `+`, `-`, `*`, `/`, `%`, `sum`, `mod`, `modulo`, `minimum`, `maximum` and `ceiling`, in any case, and stores the name: `"op": "-"` is saved as `"subtract"`.
 
-- **`values`** is a list of values, or one value. Each is written out or a reference, and a value that is one whole reference keeps its type ([What is Templated](#what-is-templated)). A list, written out or given by a reference, is spread into its members, so `{ "op": "add", "values": "${body[amounts]}" }` sums a list the request carries.
+- **`values`** is a list of values, or one value. Each is written out or a reference, and a value that is one whole reference keeps its type ([What is Templated](#what-is-templated)). A list, written out or given by a reference, is spread into its members, so `{ "op": "add", "values": "${body[amounts]}" }` sums a list the request carries. For `count`, `values` is the one list or object to count.
+
+### Counting items
+
+`count` answers how many items a list holds, such as the records a [`get_records`](#getr-read-records) read:
+
+```json
+{
+  "act": "get_records",
+  "exe": {
+    "table": { "name": "entries", "access_group": "admin" },
+    "index": { "name": "raffle", "value": "${body[raffle]}" },
+    "limit": 100,
+    "actions": [
+      {
+        "act": "calculate",
+        "exe": {
+          "op": "count",
+          "values": "${response[list]}",
+          "actions": [
+            { "act": "check_answer", "exe": { "response": [{ "key": "result", "operator": "<", "value": 100 }] } }
+          ]
+        }
+      }
+    ]
+  }
+}
+```
+
+- Write the reference alone, `"values": "${response[list]}"`. Inside a list, `"values": ["${response[list]}"]`, it is a list of one item, and the answer is `1`.
+- An object counts its keys. Text, a number, `true`, `false` and `null` fail the action with `Calculate "count": values is text, not a list or an object, so it has no items to count.` (or `a number`, `true or false`, `null`). A value written out is checked when the ticket is registered: `"actions[0].exe.values" is text, not a list or an object, so it has no items to count.`
+- A read answers one page, at most `limit` records, so the count of a long table is the count of that page; `endOfList` says whether there is more.
 
 ### Reading the result
 
@@ -989,7 +1108,7 @@ Calculate "min": it needs at least one value, and was given none.
 Calculate "multiply": the result is too large to be a number.
 ```
 
-A place such as `values[0][2]` is inside a list a value gave: the third member of the first value. The `err` chain runs as it does for any action. Registration refuses `retry: true` (`"actions[0].retry": a Calculate cannot be retried.`), a missing `values` (`"actions[0].exe.values" is required: the values to calculate with, written out or as references.`), an `op` it does not know (`"actions[0].exe.op" should be one of add, subtract, multiply, divide, remainder, min, max, abs, round, floor, ceil.`), a value written out that does not read as a number (`"actions[0].exe.values[1]" is text that is not a number or a date.`) and any other key. How many values there are is checked when the ticket runs, since a reference can give a list.
+A place such as `values[0][2]` is inside a list a value gave: the third member of the first value. The `err` chain runs as it does for any action. Registration refuses `retry: true` (`"actions[0].retry": a Calculate cannot be retried.`), a missing `values` (`"actions[0].exe.values" is required: the values to calculate with, written out or as references.`), an `op` it does not know (`"actions[0].exe.op" should be one of add, subtract, multiply, divide, remainder, min, max, abs, round, floor, ceil, count.`), a value written out that does not read as a number (`"actions[0].exe.values[1]" is text that is not a number or a date.`) and any other key. How many values there are is checked when the ticket runs, since a reference can give a list.
 
 ### Example: a race time the server checks
 
@@ -1078,7 +1197,7 @@ A `price` of `"19.99"` and a `quantity` of `3` post an `amount` of `5997`. Each 
 
 ### On the dashboard
 
-The **Calculate** card has **Operation** and **Values**. Each value is one row whose type is picked next to it: **Reference**, **Number**, **Text**, **Boolean**, **JSON** or **null**. **[+ Add value]** adds a row, and the remove icon beside a row takes it out. An operation saved as `+` or `mod` opens as its name.
+The **Calculate** card has **Operation** and **Values**. Each value is one row whose type is picked next to it: **Reference**, **Number**, **Text**, **Boolean**, **JSON** or **null**. **[+ Add value]** adds a row, and the remove icon beside a row takes it out. With **Count** the card has one value, a **Reference** or **JSON**, saved as it is rather than in a list. An operation saved as `+` or `mod` opens as its name.
 
 ## `respond` (short code `resp`): answer the caller {#resp-answer-the-caller}
 
@@ -1157,7 +1276,7 @@ What a Then chain reads as `${response}`, and what a Check answer in it checks, 
 | `send_email` | with `to`, the text `SUCCESS: E-mail sent to <address>.` With `user_id`, `SUCCESS: E-mail sent to the user.`, or `SUCCESS: No e-mail sent. The user has no verified e-mail address.` when nothing was sent | the empty key |
 | `send_newsletter` | the text `SUCCESS: Newsletter sent to the subscribers of <group>.` | the empty key |
 | `send_notification` | the text `SUCCESS: Notification queued.` | the empty key |
-| `convert` | the converted value: text, or with `value_from_json` whatever the JSON holds | the empty key for text; `field`, `items[0][id]` for an object or a list |
+| `convert` | the converted value: text, with `value_from_json` whatever the JSON holds, with `value_from_form` an object | the empty key for text; `field`, `items[0][id]` for an object or a list |
 | `calculate` | the result: `{ "result": <number> }` | `result`, compared as a number |
 | `respond`, `check_answer` | nothing: `${response}` inside their chains is still the enclosing action's answer | |
 
@@ -1179,7 +1298,7 @@ What a Then chain reads as `${response}`, and what a Check answer in it checks, 
 { "status": 200, "headers": { "content-type": "application/json" }, "body": { "status": "ok", "shipment": { "id": "shp_9x4c" } } }
 ```
 
-**A converted value** (`convert`): text for every conversion but `value_from_json`, whose answer is the value the JSON text holds (or the value itself, when it was already parsed), so `${response[category]}` reads a field of a parsed object. See [`convert`](#conv-convert-a-value).
+**A converted value** (`convert`): text for every conversion but `value_from_json`, whose answer is the value the JSON text holds (or the value itself, when it was already parsed), so `${response[category]}` reads a field of a parsed object, and `value_from_form`, whose answer is the object the form holds. See [`convert`](#conv-convert-a-value).
 
 **A result** (`calculate`): `{ "result": 2000 }`, a number under the key `result`. See [`calculate`](#calc-calculate-with-numbers).
 
