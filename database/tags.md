@@ -149,7 +149,7 @@ skapi.getTags({ condition: '>=' }); // Error: "table" or "tag" is required for c
 
 ### Who can read tag information
 
-Anyone can read tag information, signed in or not: the listing is served to any caller that knows the project ID, and the project's Require Login setting does not apply to it.
+Anyone can read tag information, signed in or not: the listing is served to any caller that knows the project ID.
 
 :::warning
 The tag listing is **not** filtered by access group, and cannot be.

@@ -16,7 +16,7 @@ That is how you list everything: give no `table`, and give no `condition`.
 
 ### Who can read table information
 
-Anyone can read table information, signed in or not: the listing is served to any caller that knows the project ID, and the project's Require Login setting does not apply to it. What the answer contains depends on who asks:
+Anyone can read table information, signed in or not: the listing is served to any caller that knows the project ID. What the answer contains depends on who asks:
 
 Table **names** are never filtered: the response carries every table in the project, whatever access group the records inside it live in.
 The per access group record counters are filtered to the caller:

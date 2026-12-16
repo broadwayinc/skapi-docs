@@ -409,7 +409,7 @@ The only condition it accepts is `order.condition`, described in [Querying index
 
 ### Who can read index information
 
-Anyone can read index information, signed in or not: the listing is served to any caller that knows the project ID, and the project's Require Login setting does not apply to it.
+Anyone can read index information, signed in or not: the listing is served to any caller that knows the project ID.
 
 :::warning
 The index listing is **not** filtered by access group, and cannot be.

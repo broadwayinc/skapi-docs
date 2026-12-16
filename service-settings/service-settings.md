@@ -85,14 +85,6 @@ You can prevent users from sending inquiries to your project by turning off this
 This is useful when you are not planning to use the [`sendInquiry()`](/api-reference/email/README.md#sendinquiry) method, and want to prevent spam.
 
 
-## Require Login
-
-When this is on, the SDK refuses [`getRecords()`](/api-reference/database/README.md#getrecords) from a session with no signed-in user: it throws `REQUIRE_LOGIN` before the request leaves the browser. Signed-in users are not affected. A project that has never set this option counts as on, which is the default every client receives as `conf.require_login` on [`getConnectionInfo()`](/api-reference/connection/README.md#getconnectioninfo), so a page can tell before any login whether it should show its own sign-in screen first.
-
-**This is a guard rail, not an access control.** Records in `access_group: 0` remain readable by anyone calling the API directly, whether or not this setting is on: only the SDK refuses `getRecords()`. Data that must not be readable without an account has to live outside access group 0.
-
-The metadata listings are not gated by this setting. [`getTables()`](/api-reference/database/README.md#gettables), [`getTags()`](/api-reference/database/README.md#gettags), [`getIndexes()`](/api-reference/database/README.md#getindexes) and [`getUniqueId()`](/api-reference/database/README.md#getuniqueid) answer any caller that knows the project ID, signed in or not. What each one shows is on its own page: [table information](/database/table-info.md#who-can-read-table-information) filters its per access group counters to the caller, while [tags](/database/tags.md#who-can-read-tag-information) and [indexes](/database/indexing.md#who-can-read-index-information) are not filtered by access group at all.
-
 ## Freeze Database
 
 You can freeze your database to prevent write operations by non-admin users.

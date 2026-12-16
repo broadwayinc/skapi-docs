@@ -479,7 +479,7 @@ While you are exploring and do not know the exact spelling, pass `gte`: it is a 
 A table name very often carries a leading name shared with the rest of its data set, a source or dataset prefix for example, so an exact match finds one spelling and silently misses its siblings, while the prefix finds the whole family.
 When you already know the exact name, omitting `condition` is the exact match you want.
 
-**No sign-in required**: served to any caller that knows the project ID. The project's [Require Login](/service-settings/service-settings.md#require-login) setting does not apply to this listing.
+**No sign-in required**: served to any caller that knows the project ID.
 
 Table **names** are never filtered by access group: every table in the project is listed.
 The per access group record counters are filtered to the caller: `number_of_records_in_access_group_public` for everyone, the counters up to and including the caller's own access group for a signed in user, every numbered counter (`number_of_records_in_access_group_admin` included) for admins and the project owner, and `number_of_records_in_access_group_private` for the project owner only.
@@ -533,7 +533,7 @@ The only condition is `order.condition`, and it **requires** `order.value`: a qu
 While you are hunting for an index whose exact spelling you do not know, order by `index_name` and pass `gte` instead of a bare `order.value`: it is a prefix search, so it also surfaces the related entries an exact match would silently miss.
 `lte` searches from the other end: it matches the name segment right under `index`, or the first segment when `index` is omitted, by how it **ends**. See [Searching index names](/database/indexing.html#searching-index-names).
 
-**No sign-in required**: served to any caller that knows the project ID. The project's [Require Login](/service-settings/service-settings.md#require-login) setting does not apply to this listing.
+**No sign-in required**: served to any caller that knows the project ID.
 
 The listing is **not** filtered by access group, for any caller.
 An index row is stored keyed by table and index name with the access group left out, so one row aggregates every group: `number_of_records`, `total_number`, `average_number` and the rest span the whole table, private and admin records included.
@@ -580,7 +580,7 @@ While you are exploring and do not know the exact spelling, pass `gte`: it is a 
 A tag very often carries a leading name shared with the rest of its data set, a series name for example, or an entity recorded once plainly and once with a parenthesised alias, so an exact match finds one spelling and silently misses its siblings, while the prefix finds the whole family.
 When you already know the exact name, give both `table` and `tag` and omit `condition`: that is the exact match you want.
 
-**No sign-in required**: served to any caller that knows the project ID. The project's [Require Login](/service-settings/service-settings.md#require-login) setting does not apply to this listing.
+**No sign-in required**: served to any caller that knows the project ID.
 
 The listing is **not** filtered by access group, for any caller.
 A tag row is stored keyed by tag and table name with the access group left out, so `number_of_records` counts the records in every group together.
@@ -614,7 +614,7 @@ getUniqueId(
 | `getUniqueId({ unique_id: 'x', condition: 'lte' })` | Suffix: every unique ID ending with `'x'`. |
 | `getUniqueId({ condition: 'gte' })`, with no `unique_id` | Error: `"unique_id" is required for condition.` |
 
-**No sign-in required**: served to any caller that knows the project ID. The project's [Require Login](/service-settings/service-settings.md#require-login) setting does not apply to this listing.
+**No sign-in required**: served to any caller that knows the project ID.
 
 Called with no `unique_id`, this enumerates **every** unique ID in the project.
 The listing is **not** filtered by access group: a row is keyed by the unique ID alone, so any caller allowed to read it sees the IDs of records in every group, each with the record ID it maps to. Fetching those records still goes through the usual access checks.

@@ -180,9 +180,8 @@ type ConnectionInfo = {
         prevent_signup: boolean;
         prevent_inquiry: boolean;
         prevent_anonymous: boolean;
-        // When true, the SDK refuses database READS from a signed-out visitor
-        // (getRecords, getTables, getTags, getIndexes, getUniqueId) with
-        // code 'REQUIRE_LOGIN'. Defaults to true.
+        // BunnyQuery: the chat asks visitors to sign in first. The SDK does not act on it:
+        // public records are readable by everyone.
         require_login?: boolean;
         // Whether visitors may sign in with a temporary account (anonymousLogin()).
         // Off until the project owner turns it on.

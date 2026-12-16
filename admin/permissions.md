@@ -378,7 +378,7 @@ The SDK has no method for any of them, so this is the answer a request built by 
 Owner only, everything that configures the project itself:
 
 - The project **name** and description, and the **CORS** list.
-- **Freeze Database**, **Allow Signup**, **Anonymous Login**, **Allow Inquiries**, **Allow Anonymous Posts to Database**, **Require Login**, and the AI agent option.
+- **Freeze Database**, **Allow Signup**, **Anonymous Login**, **Allow Inquiries**, **Allow Anonymous Posts to Database**, and the AI agent option.
 - The keys on the [**Secret Keys**](/api-bridge/client-secret-request.md#registering-secret-keys) page. Listing those keys answers with their stored values, so reading them is owner only as well.
 - **Website hosting**: the subdomain, the files of the hosted site, its 404 page and its CDN refresh. See [Hosting your website](/hosting/hosting.md).
 - The **OpenID loggers**, registering, updating, deleting and listing them, since a logger's stored URL, headers and parameters come back with the listing.

@@ -167,7 +167,7 @@ skapi.getConnectionInfo().then(info => {
             prevent_signup: boolean, // Sign-up is blocked
             prevent_inquiry: boolean, // Inquiries are blocked
             prevent_anonymous: boolean, // Anonymous users cannot write to the database
-            require_login: boolean, // Signed-out visitors cannot read the database (REQUIRE_LOGIN)
+            require_login: boolean, // BunnyQuery: the chat asks visitors to sign in first
             anonymous_login: boolean // Visitors may sign in with a temporary account (anonymousLogin())
         },
         // Only when Skapi was created with the `encryption` option and a user is signed in:
@@ -203,7 +203,7 @@ skapi.getConnectionInfo().then(info => {
             prevent_signup: boolean, // Sign-up is blocked
             prevent_inquiry: boolean, // Inquiries are blocked
             prevent_anonymous: boolean, // Anonymous users cannot write to the database
-            require_login: boolean, // Signed-out visitors cannot read the database (REQUIRE_LOGIN)
+            require_login: boolean, // BunnyQuery: the chat asks visitors to sign in first
             anonymous_login: boolean // Visitors may sign in with a temporary account (anonymousLogin())
         },
         // Only when Skapi was created with the `encryption` option and a user is signed in:
