@@ -17,11 +17,11 @@ forwardRequest(
         multipart?: boolean; // Relay the form's own bytes, the way a browser would send them, files included, instead of flattening it to fields. Keep the encoded body under 2 MB minus 64 KB. Defaults to false.
         skapiHeaders?: boolean | { user?: boolean; service?: boolean }; // Which of "x-skapi-user" and "x-skapi-service" the destination is told. Both values are written server side from the VERIFIED identity of the request. Defaults to false.
         poll?: number; // Optional polling interval in milliseconds. When > 0, polling starts automatically: onResponse is called once with the final result (errors go to onError), and the promise resolves with that final result. When omitted or 0, the status object is returned with a poll() method to start polling manually. Any other value must be 1000 or more: a shorter interval is refused with INVALID_PARAMETER.
-        queue?: string; // Optional queue name. Requests sharing the same queue are processed sequentially on the server side.
+        queue?: string; // Optional queue name. Requests sharing the same queue are processed sequentially on the server side. A queue name is shared by every user of the project, so a fixed name puts all users' requests in one line; put the user's id in the name (user_id + '-images') for a line per user. With poll and no queue, each request gets a queue of its own.
         expires?: number; // Optional expiration time in seconds for the request record.
         stream?: boolean; // Read the destination's response INCREMENTALLY and relay the raw bytes as they arrive, instead of downloading the whole body first. Requires a queue, and mints one when you did not name one. Never sent to the destination. Defaults to false. See Streaming below.
         realtime?: boolean; // ALSO push each relayed piece over skapi's websocket, so onStream fires as the piece is relayed instead of on the next poll tick. Only meaningful alongside stream and onStream. Purely an accelerator: the poll still runs and still carries the read on its own if the socket cannot be opened. Defaults to false. See Streaming below.
-        notify?: boolean; // Status push (SDK 2.5.0 or newer). Each status change of this queued request (pending, running, resolved, failed, cancelled) is sent to the signed-in user's websocket connections, and its poll then reads the request when a change arrives plus once a minute, instead of at every interval. Needs a signed-in user and a queue; otherwise it is ignored. Purely an accelerator: with no socket or no messages the poll runs at its normal interval. Defaults to false. See onRequestStatus below.
+        notify?: boolean; // Status push (SDK 2.5.0 or newer). Each status change of this queued request (pending, running, resolved, failed, cancelled) is sent to the signed-in user's websocket connections, and its poll then reads the request when a change arrives plus once a minute, instead of at every interval. Needs a signed-in user and a queue; otherwise it is ignored. Purely an accelerator: with no socket or no messages the poll runs at its normal interval. On by default (SDK 2.9.6 or newer) when a user is signed in and the request is queued (a queue, or poll or stream, which make one); pass false to turn it off. Before 2.9.6 it defaulted to false. See onRequestStatus below.
         onStream?: (chunk: string, seq: number, via?: 'socket' | 'poll') => void; // Called with each relayed piece, in order, with the sequence number it was stored under and which transport carried it. Raw text, never parsed. Its presence is what makes the poll loop fetch chunks at all.
         onResponse?: (res: any, meta?: { executed?: number }) => void; // Called with the final response once polling resolves, or immediately for non-queued direct responses. `meta` carries facts about the REQUEST rather than the response, because a settled poll resolves with the destination's own answer and there is nowhere in that answer to put one of skapi's. `meta.executed` is when the worker BEGAN running the request, in milliseconds, the same value forwardRequestHistory() reports as `executed`; `updated - executed` is the call itself, while `updated - created` also counts the wait in the queue. Optional: a request that began and ended between two poll ticks never showed a status envelope and has none, so show nothing rather than falling back to `created`. A one-argument callback is unaffected. Delivered only when this request was QUEUED and therefore polled: a direct, non-queued response never went through a poll and is called with one argument.
         onError?: (err: any) => void; // Called when polling or the initial request fails.
@@ -35,7 +35,7 @@ forwardRequest(
     queue_name: string;   // The queue this request belongs to (plain queue name).
     in_queue: number;     // Unresolved requests in this queue, INCLUDING this one. 1 means this request is at the head (processing next); 2 means one request is ahead of it.
     realtime_group?: string; // Present when the request was made with realtime: true. The room its pieces are pushed to. Keep it beside the ID if you may want to re-attach later: forwardRequestStream() takes it as realtimeGroup, and it cannot be rebuilt from the ID.
-    notify?: true; // Present when notify: true was accepted. Absent when the server does not support it yet or nobody is signed in: the poll then runs at its normal interval.
+    notify?: true; // Present when notify was accepted. Absent when you passed notify: false, when the server does not support it yet, or when nobody is signed in: the poll then runs at its normal interval.
     cref?: string; // The cref the request was sent with.
     poll?: (arg?: { latency?: number; onStream?: (chunk: string, seq: number, via?: 'socket' | 'poll') => void }) => Promise<any>; // Present when the request was queued. Call to start manual polling. In practice you only receive this object when poll is omitted or 0. See Behavior below.
 }>
@@ -452,8 +452,8 @@ onRequestStatus(
 ): () => void // Removes the listener.
 ```
 
-SDK 2.5.0 or newer. Tells you when a request made with `notify: true` changes status, including
-requests this page holds no poll for: one the server queued as the continuation of yours, or one
+SDK 2.5.0 or newer. Tells you when a request made with `notify` (on by default since SDK 2.9.6 for
+a signed-in user's queued request) changes status, including requests this page holds no poll for: one the server queued as the continuation of yours, or one
 sent from another tab of the same user.
 
 - The websocket stays open while a listener is registered. One is opened when your app has none

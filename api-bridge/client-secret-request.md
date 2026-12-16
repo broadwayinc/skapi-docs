@@ -77,7 +77,7 @@ The first argument is the request body, a form or a plain object. This request s
 - `skapiHeaders`: Tell the destination who is calling, from the verified identity of the request.
 - `poll`: Polling interval in milliseconds. See [Polling for the Result](#polling-for-the-result) below. `0` does not poll; any other value must be `1000` or more.
 - `expires`: Expiration time in seconds for the request record. After this period the record is removed and any poll returns an error.
-- `queue`: Optional queue name. Requests sharing the same `url`, `method`, and `queue` value are processed sequentially on the server side. Useful for rate-limited APIs or operations that must not run in parallel. When omitted, requests are processed in parallel.
+- `queue`: Optional queue name. Requests sharing the same `queue` value are processed sequentially on the server side. Useful for rate-limited APIs or operations that must not run in parallel. A queue name is shared by every user of the project, so for a queue per user put the user's id in the name (`user.user_id + '-images'`); see [Choosing a queue name](/api-bridge/polling-request.md#choosing-a-queue-name). When omitted, requests are processed in parallel.
 - `onResponse`: Callback called with the final API response. For non-queued requests it is called immediately alongside the returned promise. For queued requests it is called when polling resolves.
 - `onError`: Callback called when the request or polling fails.
 
@@ -162,7 +162,7 @@ Some third-party APIs are slow, or must be rate-limited so requests do not run i
 
 - Set `poll` to a polling interval in milliseconds (`1000` or more). When `poll > 0`, the request is queued, the promise resolves immediately with a status object (`id`, `status`, `queue_name`, `in_queue`), and the final result is delivered to your `onResponse` (or `onError`) callback once it is ready.
 - When `poll` is `0` or omitted, the returned status object also carries a `poll()` method you can call to start polling manually.
-- Add a `queue` name so requests sharing the same `url`, `method`, and `queue` are processed one at a time on the server.
+- Add a `queue` name so requests sharing the same `queue` are processed one at a time on the server. The name is shared by every user of the project: a fixed name such as `'my-queue'` puts all users' requests in one line, and a name with the user's id (`user.user_id + '-my-queue'`) gives each user a line of their own. With `poll` and no `queue`, each request gets a queue of its own. See [Choosing a queue name](/api-bridge/polling-request.md#choosing-a-queue-name).
 
 ```js
 skapi.forwardRequest(null, {

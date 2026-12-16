@@ -171,6 +171,11 @@ const res = await skapi.forwardRequest({ report: 'quarterly' }, {
 });
 ```
 
+A queue name is shared by every user of the project (the server keys a queue by the project and
+the name), so `'reports'` here runs every user's reports one at a time in one line. For a line per
+user, put the user's id in the name (`user.user_id + '-reports'`); with `poll` and no `queue`, each
+request gets a queue of its own. See [Choosing a queue name](/api-bridge/polling-request.md#choosing-a-queue-name).
+
 :::warning A streaming form must have no `action`
 When a form carries an `action` attribute, the SDK stores the resolved value and navigates to that url once the request settles, which throws a stream away. Leave `action` off a form you stream from.
 :::

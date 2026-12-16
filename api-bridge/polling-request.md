@@ -31,6 +31,8 @@ skapi.forwardRequest({ model: 'gpt-image-1.5', prompt: 'A cute baby sea otter', 
 When `poll` is omitted or `0`, the promise resolves with the status object plus a `poll()` method. Call it whenever you are ready to start polling:
 
 ```js
+const user = await skapi.getProfile();
+
 const res = await skapi.forwardRequest({ model: 'gpt-image-1.5', prompt: 'A cute baby sea otter', n: 1, size: '1024x1024' }, {
     secretName: 'openai',
     url: 'https://api.openai.com/v1/images/generations',
@@ -39,7 +41,7 @@ const res = await skapi.forwardRequest({ model: 'gpt-image-1.5', prompt: 'A cute
         'Content-Type': 'application/json',
         Authorization: 'Bearer $CLIENT_SECRET'
     },
-    queue: 'image-queue'
+    queue: user.user_id + '-images' // one line per user: see "Choosing a queue name" below
 });
 
 // res = { id, status: 'running', queue_name, in_queue, poll }
@@ -62,6 +64,22 @@ The poll keeps going only while skapi reports the request as `running` or `pendi
 Only requests with status `running` or `pending` can be polled.
 A request enters `running` or `pending` only when either `params.queue` (queue name) or `params.poll` (poll interval) is provided.
 :::
+
+## Choosing a queue name
+
+The server runs the requests of one queue **one at a time**, in the order they came in. A queue
+name is shared by **every user of the project**: the server keys a queue by the project and the
+name, not by the user. So a fixed name such as `'image-queue'` puts every user's requests in one
+line, and a user's request waits for the requests of all the other users ahead of it.
+
+- **A line per user:** put the user's id in the name, such as `user.user_id + '-images'`. Each
+  user's requests then run one at a time, and different users run side by side.
+- **A line for the whole project:** a fixed name, when the requests really must not overlap, for
+  example to stay under a destination's limit of one call at a time.
+- **No line at all:** pass `poll` and no `queue`. The SDK gives each request a queue of its own, so
+  requests run side by side, even those of one user.
+
+Leave `:` and `|` out of a queue name. The server changes them to `_`, so `a:b` and `a_b` are the same queue.
 
 ## When a read fails
 
@@ -140,23 +158,38 @@ A callback that declares one parameter is unaffected, and `onResponse` on a dire
 
 ## Status push with `notify`
 
-With `notify: true` (SDK 2.5.0 or newer) the server tells the signed-in user's browser each time a
+With `notify` (SDK 2.5.0 or newer) the server tells the signed-in user's browser each time a
 queued request changes status. The poll then reads the request only when a change arrives, plus
 once a minute, instead of at every interval, and the result shows up about a second after the
 server has it.
+
+Since SDK 2.9.6 `notify` is **on by default**: when a user is signed in and the request is queued
+(you named a `queue`, or passed `poll` or `stream`, which make one), the SDK sends `notify: true`
+unless you pass `notify` yourself. Before 2.9.6 you had to pass `notify: true`.
 
 ```js
 const result = await skapi.forwardRequest(null, {
     url: 'https://api.openai.com/v1/images/generations',
     secretName: 'openai',
-    queue: 'image-queue',
-    poll: 3000,
-    notify: true,
+    poll: 3000, // a signed-in user gets notify without asking
 });
 ```
 
-- It needs a signed-in user and a queue. Without them, or when the server does not support it yet,
-  the reply has no `notify: true` and the poll runs at its normal interval.
+To turn it off, pass `notify: false`. The poll then reads the request at every interval, as it did
+before, and the SDK opens no websocket for it:
+
+```js
+const result = await skapi.forwardRequest(null, {
+    url: 'https://api.openai.com/v1/images/generations',
+    secretName: 'openai',
+    poll: 3000,
+    notify: false,
+});
+```
+
+- It needs a signed-in user and a queue. With no user signed in the SDK does not send it, and a
+  direct request (no `queue`, `poll` or `stream`) has no status to report. When the server does
+  not support it yet, the reply has no `notify: true` and the poll runs at its normal interval.
 - The messages travel on skapi's websocket. One is opened while it is needed if your app has none,
   and closed 10 minutes after nothing uses it. A connection your app opened itself is used as it is,
   and these messages never reach your own realtime callback.

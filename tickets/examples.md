@@ -1,6 +1,6 @@
 # Examples
 
-Thirteen tickets in twelve examples, each explained line by line. Paste any of them into the **Edit as JSON** view of the dashboard's Tickets page, click **Apply**, and register.
+Fourteen tickets in thirteen examples, each explained line by line. Paste any of them into the **Edit as JSON** view of the dashboard's Tickets page, click **Apply**, and register.
 
 ## A Payment Webhook
 
@@ -602,6 +602,129 @@ The first action of the `request`'s Then chain is a Check answer whose rows read
 ### What you see afterwards
 
 The log row's `outcome.placeholders` holds `GROUP`, and `outcome.actions` lists the `request` at `actions[0]`, with the order as its result, the Check answer at `actions[0].actions[0]`, and the access group change at `actions[0].actions[1]`. The buyer is in the access group of their current plan, however many times the service sends the event.
+
+## A Temporary Token for the Browser
+
+Some providers let your server ask for a **temporary token** that works for a short time and only for one user or one job. Your page can then call the provider directly with it. This ticket is that server: a signed-in user calls it, it asks the provider for a token with your API key, and it answers the token alone. The key never leaves Skapi, and the page's own call to the provider has no 25 second limit and can stream its answer.
+
+```json
+{
+  "ticket_id": "temporary-token",
+  "description": "A short-lived provider token for the signed-in user",
+  "condition": {
+    "method": "POST",
+    "user": [
+      {
+        "key": "access_group",
+        "operator": ">=",
+        "value": 1
+      },
+      {
+        "key": "email_verified",
+        "operator": "=",
+        "value": true
+      }
+    ]
+  },
+  "actions": [
+    {
+      "act": "request",
+      "exe": {
+        "url": "https://api.example.com/v1/temporary_tokens",
+        "method": "POST",
+        "secretName": "provider_api_key",
+        "headers": {
+          "Authorization": "Bearer ${CLIENT_SECRET}",
+          "Content-Type": "application/json"
+        },
+        "data": {
+          "expires_in": 60,
+          "user": "${user[user_id]}"
+        },
+        "actions": [
+          {
+            "act": "respond",
+            "exe": {
+              "status": 200,
+              "body": {
+                "token": "${response[body][token]}",
+                "expires_at": "${response[body][expires_at]}"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
+The provider answers `POST https://api.example.com/v1/temporary_tokens` with something like:
+
+```json
+{ "token": "tmp_4fK9qL2x", "expires_at": 1767225660 }
+```
+
+The page gets the token from the ticket and calls the provider itself:
+
+```js
+let { token } = await skapi.consumeTicket({
+    ticket_id: 'temporary-token',
+    method: 'POST',
+    auth: true
+});
+
+let res = await fetch('https://api.example.com/v1/generate', {
+    method: 'POST',
+    headers: {
+        Authorization: 'Bearer ' + token,
+        'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ prompt: 'Hello', stream: true })
+});
+
+// Read the answer as it arrives.
+let reader = res.body.getReader();
+let decoder = new TextDecoder();
+while (true) {
+    let { done, value } = await reader.read();
+    if (done) break;
+    show(decoder.decode(value, { stream: true }));
+}
+```
+
+### Which providers offer this
+
+Only a provider that has an endpoint for it. Look in its API documentation for words such as **temporary token**, **ephemeral key**, **short-lived token**, **client secret** (for one payment or one session) or **pre-signed URL**. Common kinds:
+
+- Realtime voice and speech APIs that hand out an ephemeral key for one browser session.
+- File storage that signs an upload URL, so the browser uploads a file straight to the bucket.
+- Payment providers that create a client secret for one payment, used by their page script.
+- Maps, search and media services with scoped client tokens.
+
+Most AI text APIs have no such endpoint: they take only your full API key. Do not hand that key to a page. Call those APIs with [`forwardRequest()`](/api-bridge/forward-request.md) and [`poll`](/api-bridge/polling-request.md#automatic-polling-with-poll), which keeps the key on Skapi and has no 25 second limit either, and can [stream](/api-bridge/streaming-request.md) the answer.
+
+The provider must also accept calls from a browser (CORS), or the page's `fetch` is refused. A provider that offers browser tokens normally does.
+
+### Before you register
+
+Save your provider API key as the [Secret Key](/api-bridge/client-secret-request.md#registering-secret-keys) `provider_api_key`. Give it the **Destinations** `https://api.example.com/v1/temporary_tokens`, so the key can only be sent to the token endpoint, and the **Access** **Tickets and admins only (99)**, so only this ticket sends it. At a lower access group any signed-in user could send it with `forwardRequest()` to that endpoint; see [A Key Only Your Tickets Use](/api-bridge/client-secret-request.md#a-key-only-your-tickets-use). The URL, the fields and the names in the answer are your provider's: take them from its API documentation.
+
+### The condition
+
+`"method": "POST"` and the `user` rows. The `access_group` row asks for a signed-in user, as in [Starting a Payment](#starting-a-payment). The `email_verified` row keeps out temporary accounts from [`anonymousLogin()`](/authentication/anonymous-login.md): they have access group 1 too, and anonymous login is on for a new project made on skapi.com, so without this row any visitor could get a token paid for by your key. A call made without an account fails with `AUTH_REQUIRED` before anything is sent to the provider.
+
+### The request
+
+`"expires_in": 60` asks for a token that works for one minute, enough to start the call. Ask for as little as the provider allows: a short life and, where the provider has them, a narrow scope and a single use. `"user": "${user[user_id]}"` comes from the session, so the provider can tell users apart; leave it out when the provider has no such field.
+
+`"secretName": "provider_api_key"` and `"Authorization": "Bearer ${CLIENT_SECRET}"`. The key goes into this header of this call and nowhere else. See [Sending a Secret Key](/tickets/actions.md#sending-a-secret-key).
+
+### The answer
+
+The `respond` in the `request`'s Then chain runs only when the provider answered below 300, and answers the page with the token and its end time, nothing else from the provider's answer. `consumeTicket()` resolves with that body. If the provider refuses, the action fails with `REQUEST_FAILED`, `consumeTicket()` rejects with the provider's answer in `detail.body` (the key replaced), and the Log tab has the provider's answer.
+
+The ticket's run has [25 seconds](/tickets/actions.md#limits-and-the-time-budget), which is plenty for a token. The call the page makes with the token does not go through Skapi, so that limit does not apply to it. A token that has expired is refused by the provider: call the ticket again for a new one.
 
 ## E-mail to a Visitor Without an Account
 
@@ -1409,7 +1532,7 @@ In this run `${body}` is the e-mail:
 
 ### The actions
 
-The `request` sends the e-mail's text to the model. `${body[text]}` is the whole text, however long; an HTML-only e-mail arrives as plain text. The model must answer within 10 seconds, the default timeout of a `request`; a slower answer fails the run with `REQUEST_FAILED` and `reason: "timeout"`. `"retry": true` tries the call again (each try is a new call, which the provider may charge for). For a slow model add `"timeout": 20`, or up to 25 seconds, to the `request` ([A slow API](/tickets/actions.md#a-slow-api-timeout)); the whole run still has 25 seconds.
+The `request` sends the e-mail's text to the model. `${body[text]}` is the whole text, however long; an HTML-only e-mail arrives as plain text. The model must answer within 10 seconds, the default timeout of a `request`; a slower answer fails the run with `REQUEST_FAILED` and `reason: "timeout"`. `"retry": true` tries the call again (each try is a new call, which the provider may charge for). For a slow model add `"timeout": 60`, or up to 300 seconds, to the `request` ([A slow API](/tickets/actions.md#a-slow-api-timeout)); an e-mail run is an event run, which has 300 seconds in all.
 
 The `convert` parses the JSON the model answers ([Reading the JSON an AI model answers](/tickets/actions.md#reading-the-json-an-ai-model-answers)). The Check answer goes on only when `needs_human` is `false`; otherwise the chain stops, nothing is sent, and the Log tab shows the run as failed with `CONDITION_FAILED`, which is your list of e-mails to answer yourself.
 

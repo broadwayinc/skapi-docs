@@ -278,7 +278,7 @@ type HttpRequest = {
   headers?: { [name: string]: string };
   data?: any;                        // body, on POST, PUT and PATCH only
   params?: { [key: string]: any };   // the query string; a value that is not text is sent as compact JSON
-  timeout?: number;                  // seconds each HTTP call may take, 1 to 25; absent = 10
+  timeout?: number;                  // seconds each HTTP call may take, 1 to 300; absent = 10
   actions?: Action[];                // read the response as ${response}: status, headers, body; a Check answer in it checks the response
 };
 ```
