@@ -364,6 +364,11 @@ A signed-in user clicks **Buy**. The price must not come from the page, because 
         "key": "access_group",
         "operator": ">=",
         "value": 1
+      },
+      {
+        "key": "email_verified",
+        "operator": "=",
+        "value": true
       }
     ]
   },
@@ -427,7 +432,7 @@ Save your payment provider's API key as the [Secret Key](/api-bridge/client-secr
 
 ### The condition
 
-`"method": "POST"` and the `user` row. `consumeTicket()` with `auth: true` is POST only, and a `user` row passes only on that call. Any signed-in user has an access group of 1 or higher, so this row means "signed in". A call made any other way fails with `AUTH_REQUIRED` before anything is sent to the provider.
+`"method": "POST"` and the `user` rows. `consumeTicket()` with `auth: true` is POST only, and a `user` row passes only on that call. Any signed-in user has an access group of 1 or higher, so the `access_group` row means "signed in". The `email_verified` row keeps out temporary accounts from [`anonymousLogin()`](/authentication/anonymous-login.md). They have access group 1 too, and anonymous login is on for a new project made on skapi.com. Without this row a temporary account could pay, and the account the payment unlocks would be deleted 30 minutes after the visitor leaves. The row also keeps out a user who has not confirmed their e-mail yet: turn on [signup confirmation](/authentication/signup-confirmation.md), or have them confirm it with [`verifyEmail()`](/user-account/email-verification.md) before they pay. A call made any other way fails with `AUTH_REQUIRED` before anything is sent to the provider.
 
 ### The request
 
@@ -712,7 +717,7 @@ Save your provider API key as the [Secret Key](/api-bridge/client-secret-request
 
 ### The condition
 
-`"method": "POST"` and the `user` rows. The `access_group` row asks for a signed-in user, as in [Starting a Payment](#starting-a-payment). The `email_verified` row keeps out temporary accounts from [`anonymousLogin()`](/authentication/anonymous-login.md): they have access group 1 too, and anonymous login is on for a new project made on skapi.com, so without this row any visitor could get a token paid for by your key. A call made without an account fails with `AUTH_REQUIRED` before anything is sent to the provider.
+`"method": "POST"` and the `user` rows. The `access_group` row asks for a signed-in user, as in [Starting a Payment](#starting-a-payment). The `email_verified` row keeps out temporary accounts from [`anonymousLogin()`](/authentication/anonymous-login.md). They have access group 1 too, and anonymous login is on for a new project made on skapi.com. Without this row any visitor could get a token paid for by your key. The row also keeps out a user who has not confirmed their e-mail yet: turn on [signup confirmation](/authentication/signup-confirmation.md), or have them confirm it with [`verifyEmail()`](/user-account/email-verification.md) before they ask for a token. A call made without an account fails with `AUTH_REQUIRED` before anything is sent to the provider.
 
 ### The request
 
