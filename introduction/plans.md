@@ -6,7 +6,7 @@ The limits below are per project.
 
 | | Trial | Standard | Premium |
 | --- | --- | --- | --- |
-| Price | Free | $19 per month | $89 per month |
+| Price | Free | $19 (€17.75) per month | $89 (€83.15) per month |
 | User accounts | 50 | 50,000 | 100,000 |
 | Database storage | 500 MB | 3 GB | 10 GB |
 | File storage, pooled | 1 GB | 120 GB | 600 GB |
@@ -18,6 +18,10 @@ The limits below are per project.
 | Queued ticket runs per month | 100 | 10,000 | 100,000 |
 | Ticket log retention | 30 days | 90 days | Kept |
 | Past a limit | Stop | Stop | Billed as overage |
+
+Customers in countries that use the euro are charged the euro price, by card or by SEPA Direct Debit.
+A bank debit takes several business days, and the plan starts when the payment arrives.
+An account with an active subscription in US dollars stays in US dollars.
 
 One Trial limit is counted per owner rather than per project: across every Trial project one owner has, 200 newsletter mails per calendar month, on top of each project's own 50.
 Standard and Premium are always counted per project and have no owner cap.
@@ -85,17 +89,19 @@ On Premium nothing is refused: usage past the plan is billed as overage, below.
 The Premium plan has no hard stop.
 Past an included limit the excess is metered and added to your next invoice, and nothing is ever refused for going over.
 
-| Metric | Rate past the included limit |
-| --- | --- |
-| File storage | $0.05 per GB-month |
-| Database storage | $0.50 per GB-month |
-| Email storage | $0.10 per GB-month |
-| E-mail sends | $1.00 per 1,000 |
-| Newsletter subscribers | $1.00 per 1,000 subscribers-month |
-| Queued ticket runs | $1.00 per 1,000 |
-| Bandwidth | $0.12 per GB |
-| API requests | $6.00 per 1,000,000 |
-| Monthly active users | Free |
+| Metric | Rate past the included limit | In euros |
+| --- | --- | --- |
+| File storage | $0.05 per GB-month | €0.047 |
+| Database storage | $0.50 per GB-month | €0.47 |
+| Email storage | $0.10 per GB-month | €0.093 |
+| E-mail sends | $1.00 per 1,000 | €0.93 |
+| Newsletter subscribers | $1.00 per 1,000 subscribers-month | €0.93 |
+| Queued ticket runs | $1.00 per 1,000 | €0.93 |
+| Bandwidth | $0.12 per GB | €0.112 |
+| API requests | $6.00 per 1,000,000 | €5.60 |
+| Monthly active users | Free | Free |
+
+Overage is billed in the currency of the subscription.
 
 Storage overage is time weighted rather than a high water mark, so a project that sits over a limit for two days pays for two days and not for the month.
 
