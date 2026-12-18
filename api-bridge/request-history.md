@@ -14,6 +14,13 @@ const history = await skapi.forwardRequestHistory({
 console.log(history.list); // RequestHistory[]
 ```
 
+## Who can read it
+
+- **Your users** read their own requests only. `forwardRequestHistory()` never returns another user's.
+- **You, the project owner,** can read the requests of every user of your project on the project's **Request History** page on [skapi.com](https://www.skapi.com). Admins of your project cannot. Tell your users about it in your privacy policy.
+
+Requests, their answers and your Secret Keys are stored encrypted. Skapi opens them on the server for the people above. Nothing changes in your code, and requests stored before this was introduced can still be read.
+
 ## Timestamps
 
 Every [`RequestHistory`](/api-reference/data-types/README.md#requesthistory) item carries these timestamps, all in milliseconds:
