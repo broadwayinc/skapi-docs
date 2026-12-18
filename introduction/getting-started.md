@@ -226,10 +226,22 @@ The `Skapi` instance takes options too, from auto login to in-browser encryption
 
 ## Building With Your AI Agent
 
-An AI can build your Skapi app for you, in one of two ways, depending on your AI app:
+An AI can build your Skapi app for you, in one of three ways:
 
+- **On skapi.com, without another app**: use [Agents](#using-agents-on-skapi-com), a chat inside your project. It needs an API key from Claude or OpenAI.
 - **Your AI app supports MCP** (Claude, ChatGPT, Grok, Lovable, Cursor, Claude Code and most coding agents): connect the [Skapi MCP server](#connecting-the-skapi-mcp-server). The AI then works on your Skapi projects directly, signed in as you, and writes your app's code.
 - **Your AI app has no MCP** (DeepSeek Chat, Microsoft Copilot, Poe and others): give it Skapi's [base prompt](#using-the-base-prompt). The AI then writes your app's code with every Skapi feature, and you set up the project yourself on the Skapi dashboard.
+
+### Using Agents on skapi.com
+
+Open your project on [skapi.com](https://www.skapi.com) and choose **Agents** in the menu. Pick Claude or OpenAI, enter your API key, and describe what you want. The AI provider bills the usage to your key. The key is saved encrypted on your account, so it is there in your other projects too.
+
+The agent works on that one project. It builds your website, changes the project's settings, writes e-mail templates and newsletters, and creates bots with [Tickets](/tickets/introduction.md).
+
+- Website changes go into a **draft**, shown beside the chat. Visitors see nothing new until you publish.
+- If your project already has files in Web Hosting, the agent asks what to do with them before it changes any.
+- **History** holds earlier versions of the website's files. Restoring one changes the draft only.
+- Files you add to the chat become part of the website, so they are public once you publish. Do not add private documents.
 
 ### Connecting the Skapi MCP server
 
