@@ -164,7 +164,7 @@ A template does not have to come by e-mail. **[Upload]**, next to **[Compose]** 
 
 An uploaded template is stored exactly as a mailed one, in the list of its type with a Template ID. It is **not in use** until you choose it there, like any other. Every stored template, mailed or uploaded, counts toward the project's [email storage](/introduction/plans.md#email-storage). On the Custom tab the upload is the template a ticket's Send e-mail action names.
 
-**From an AI agent.** The [Skapi MCP server](/introduction/getting-started.md#connecting-the-skapi-mcp-server)'s `manageEmailTemplates` tool lets the project owner's agent compose a template and upload it the same way, as e-mail HTML or plain text, under the same checks, list the templates of a type, and put a stored template in use. It is available to the project owner's account only. It cannot delete a template or go back to the built-in default: do that on this page.
+**From an AI agent.** The [Skapi MCP server](/introduction/getting-started.md#connecting-the-skapi-mcp-server)'s `manageEmailTemplates` tool lets the project owner's agent compose a template and upload it the same way, as e-mail HTML or plain text, under the same checks, list the templates of a type, and put a stored template in use. It is available to the project owner's account only. It cannot delete a template or go back to the built-in default: do that on this page. Ask it to preview an e-mail and it gives you a link that opens this page on that preview.
 
 ## Custom e-mails
 
