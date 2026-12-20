@@ -240,7 +240,9 @@ The agent works on that one project only: for another project, open the Agents p
 
 - Website changes go into a **draft**, shown beside the chat. Visitors see nothing new until you publish.
 - If your project already has files in Web Hosting, the agent asks what to do with them before it changes any.
-- **History** holds earlier versions of the website's files. Restoring one changes the draft only.
+- **Files** lists the draft's files. Click one to look at it, or download or delete it there. A deleted file stays on the live site until you publish.
+- **History** holds earlier versions of the website's files, deleted files included. Restoring one changes the draft only. **Delete history** destroys every version but the present draft, with the files only they had, and cannot be undone.
+- The agent can search the web and open pages. The AI provider bills searches to your key. Turn it off with **Web access** above the chat.
 - Ask to see something and the agent gives you a link that opens the right page on it: "preview the welcome e-mail" opens the preview, "show me all the records by this user" opens the Database page with that search filled in.
 - A few things are done only by you, such as deleting the project, changing its plan and sending a newsletter. The agent tells you the steps and links to the page.
 - Files you add to the chat become part of the website, so they are public once you publish. Do not add private documents.
