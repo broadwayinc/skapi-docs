@@ -17,7 +17,7 @@ console.log(history.list); // RequestHistory[]
 ## Who can read it
 
 - **Your users** read their own requests only. `forwardRequestHistory()` never returns another user's.
-- **You, the project owner,** can read the requests of every user of your project on the project's **Request History** page on [skapi.com](https://www.skapi.com). Admins of your project cannot. Tell your users about it in your privacy policy.
+- **You, the project owner,** can read the requests of every user of your project on the project's **Request History** page on [skapi.com](https://www.skapi.com), or by asking the project's Agents chat or an AI app you connected to [mcp.skapi.com](https://mcp.skapi.com). The requests the AI opens for you are then sent to the company that runs it. Admins of your project cannot. Tell your users about it in your privacy policy.
 
 Requests, their answers and your Secret Keys are stored encrypted. Skapi opens them on the server for the people above. Nothing changes in your code, and requests stored before this was introduced can still be read.
 
