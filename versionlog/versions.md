@@ -1,6 +1,13 @@
 # Version History
 
-### Current version: 2.9.6
+### Current version: 2.9.7
+
+**2.9.7**
+
+Fix:
+
+- **A finished request settles its poll at once.** When the server says that a queued request changed status, or that its stream ended, the poll is meant to read the request right away. From 2.5.0 to 2.9.6 it did not while status messages were arriving: it waited for its once-a-minute read, so a result could show up as much as a minute late, and a streamed answer had all its text on screen but was not finished. Status messages are on by default since 2.9.6, so any queued request of a signed-in user could be late. See [Status push with `notify`](/api-bridge/polling-request.md#status-push-with-notify).
+- **The last piece of a streamed answer is waited for.** A poll that reads right when the stream ends checks that it has every piece, and reads up to two more times when one is still missing.
 
 **2.9.6**
 

@@ -193,6 +193,9 @@ const result = await skapi.forwardRequest(null, {
 - The messages travel on skapi's websocket. One is opened while it is needed if your app has none,
   and closed 10 minutes after nothing uses it. A connection your app opened itself is used as it is,
   and these messages never reach your own realtime callback.
+- When a message says the request is over, the poll reads it at once, and goes on at your interval
+  (not once a minute) until it has the result. Before 2.9.7 that read could wait for the
+  once-a-minute one, so update if results show up late.
 - A poll waiting behind another poll of the same queue reads its request as soon as a message
   names it, and settles if the request is done.
 - The poll slows down only while messages are actually arriving. If the connection drops, it goes
