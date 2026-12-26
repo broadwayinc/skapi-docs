@@ -187,6 +187,22 @@ The database will always return an empty list if the `fetchOptions.fetchMore` is
 You can however, initialize your fetch and refetch from start by toggling `fetchOptions.fetchMore` back to `false`.
 :::
 
+::: tip Reading the same list in two places
+`fetchMore` keeps one place per query, shared by the whole app: two parts that page through the same query at the same time move each other's place, and each gets only some of the pages. Give each its own place with the `startKey` of the page before, and leave `fetchMore` off:
+
+``` js
+async function readAll(query) {
+  let items = [], startKey;
+  do {
+    let page = await skapi.getRecords(query, startKey ? { limit: 100, startKey } : { limit: 100 });
+    items.push(...page.list);
+    startKey = page.endOfList ? null : page.startKey;
+  } while (startKey);
+  return items;
+}
+```
+:::
+
 :::tip
 You can fetch all the data at once by recursively calling the method until the `endOfList` value is `true`.
 However for efficiency, avoid trying to fetch all the data at once. Fetch only data the user needs and paginate when necessary.
