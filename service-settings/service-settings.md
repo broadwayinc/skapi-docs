@@ -55,6 +55,34 @@ Disabling your project will not pause your subscription. You will still be charg
 :::
 
 
+## Download Project
+
+You can download everything in your project as one zip file, to keep a copy or to move to another service or web host.
+
+1. Turn off **Project Enabled** under **Advanced**. The project can be downloaded only while it is disabled, so that nothing changes while it is being read.
+2. Click **Download** in the **Download Project** section, and keep the tab open until it is complete.
+3. Turn **Project Enabled** back on if you want to keep using the project.
+
+| In the zip | What it is |
+| --- | --- |
+| `website/` | Your hosted website, as you uploaded it. Any web host can serve these files. |
+| `records.jsonl` | Your records, one JSON object per line. |
+| `files/` | The files attached to your records. |
+| `users.jsonl` | Your user accounts, one per line. |
+| `subscribers.jsonl` | Your newsletter subscribers, one per line. |
+| `tickets.jsonl` | Your tickets, one per line. |
+| `email-templates/`, `newsletters/` | Your e-mail templates and the newsletters you sent, as HTML. |
+| `project.json` | Your project's settings. |
+| `report.json` | How much of each is in the zip, and any file that is not, with the reason. |
+
+- **Passwords are not in the zip.** Nobody can read them, Skapi included. On another service, have your users set a new password with their e-mail address.
+- **A private record belongs to the user who wrote it.** When that user has not given you access, its `data` is `{ "__is_private__": null }`, and `report.json` says how many there are.
+- **Encrypted records stay encrypted.** See [client-side encryption](/database/encryption.md).
+- **Secret Keys are not in the zip.** Copy them from the services they belong to.
+
+For a large project, use Chrome or Edge: they write the zip straight to your disk. Other browsers hold it in memory until it is complete.
+
+
 ## Allow Signup
 
 You can prevent user signup by turning off this option.
