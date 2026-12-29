@@ -3,8 +3,8 @@
 // id in ?pid=. The template runs against whatever project that id names, so
 // without one the demo cannot work: the id is asked for once, kept in this
 // browser (localStorage) and reused by every demo link on these pages. The
-// Templates card on the project page at skapi.com offers the same links with
-// the id already filled in.
+// Application Examples card on the project's Settings page at skapi.com opens
+// the first page of the template with the id already filled in.
 import { computed, onMounted, ref } from 'vue'
 
 const props = defineProps<{
@@ -14,7 +14,7 @@ const props = defineProps<{
   label?: string
 }>()
 
-const BASE = 'https://cdn.broadwayinc.com/temp/v11/'
+const BASE = 'https://cdn.broadwayinc.com/temp/v12/'
 const KEY = 'skapi-docs:project-id'
 const pid = ref('')
 

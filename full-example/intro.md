@@ -2,6 +2,8 @@
 
 The full example is a plain HTML and JavaScript template that shows every Skapi feature working, one page per feature. There is no framework and no build step: each page loads `skapi-js` from a CDN, describes what it demonstrates, and runs the real thing against your project. Open a page, try it, then view its source to see how it is done.
 
+The pages have no UI design on purpose. They are plain HTML, so the code in the files shows only how the backend is implemented, with nothing else in the way.
+
 | Example | What it demonstrates |
 | --- | --- |
 | [User Account](/full-example/user-account.md) | Sign up, log in, verify an email address, reset or change a password, update a profile, remove and recover an account. |
@@ -16,7 +18,7 @@ The full example is a plain HTML and JavaScript template that shows every Skapi 
 
 The demos run against **your** Skapi project: the accounts, posts and messages you create in them land in your project's users and database. Every demo page takes the project ID from its address, as `?pid=<Project ID>`.
 
-Enter your project ID below once. It is kept in this browser, and the demo links on these pages carry it from then on. You can find the project ID on your project's page at [skapi.com](https://www.skapi.com), where the Application Examples section also offers these links with the ID already filled in.
+Enter your project ID below once. It is kept in this browser, and the demo links on these pages carry it from then on. You can find the project ID on your project's page at [skapi.com](https://www.skapi.com), where the Application Examples card also opens the example index with the ID already filled in.
 
 <FullExampleDemo page="index.html" label="Open the example index" />
 
@@ -24,9 +26,9 @@ Enter your project ID below once. It is kept in this browser, and the demo links
 
 *The index page. Every entry opens one feature page, and the project ID travels with every link.*
 
-You can also open every page from your project's `Settings` page at [skapi.com](https://www.skapi.com): the **Application Examples** card has an **[Open]** link per page, already carrying your project ID, and a **[Download]** link for the ZIP.
+You can also open the index from your project's `Settings` page at [skapi.com](https://www.skapi.com): the **Application Examples** card has an **[Open]** link that already carries your project ID, and a **[Download]** link for the ZIP.
 
-![The Application Examples card on a project's Settings page, one row per example page with an Open link, and a Download row for the ZIP](/screenshots/settings-examples.webp)
+![The Application Examples card on a project's Settings page: an introduction line, an Open the examples row with an Open link, and a Download the template row with a Download link for the ZIP](/screenshots/settings-examples.webp)
 
 *Application Examples on the Settings page.*
 

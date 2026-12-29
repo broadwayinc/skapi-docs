@@ -23,13 +23,13 @@ Your new project opens on its `Settings` page. The **Information** card holds th
 
 *The Settings page of a project. The Project ID is on the Information card.*
 
-The card at the end of the same page are worth knowing from day one: **Application Examples**. 
+One more card on the same page is worth knowing from day one: **Application Examples**.
 
-The **Application Examples** card lists plain HTML pages that already run against your project: User Account, Newsletter, Send Inquiry, Database, Realtime Chat and RTC Video Chat. Click **[Open]** on a row to run that page with your project ID already filled in, and see the backend at work before you write a line of code. Click **[Download]** on the last row to get every page as a ZIP file to study or build on. [Full Examples](/full-example/intro.md) walks through each page.
+It opens a set of plain HTML pages that already run against your project: User Account, Newsletter, Send Inquiry, Database, Realtime Chat, RTC Video Chat and Shared Drawing. Click **[Open]** to go to the first page, which links to all the others, with your project ID already filled in, and see the backend at work before you write a line of code. Click **[Download]** to get every page as a ZIP file to study or build on. The pages have no UI design on purpose: the code in the files shows only how the backend is implemented. [Full Examples](/full-example/intro.md) walks through each page.
 
-![The Application Examples card on a project's Settings page: an introduction line, one row per example page (User Account, Newsletter, Send Inquiry, Database, Realtime Chat, RTC Video Chat and Shared Drawing) with an Open link, and a Download the template row for the ZIP](/screenshots/settings-examples.webp)
+![The Application Examples card on a project's Settings page: an introduction line, an Open the examples row with an Open link, and a Download the template row with a Download link for the ZIP](/screenshots/settings-examples.webp)
 
-*The Application Examples card at the end of the Settings page. Open runs a page against your project; Download gets all of them as a ZIP.*
+*The Application Examples card on the Settings page. Open goes to the first page of the examples; Download gets all of them as a ZIP.*
 
 :::tip For BunnyQuery users
 [BunnyQuery](https://www.bunnyquery.com) projects are fully compatible with Skapi. Your project will appear in both your BunnyQuery and Skapi project lists.

@@ -146,7 +146,7 @@ When the user clicks the unsubscribe link, they will no longer receive your publ
 Each link is signed for the address it was sent to, so it cannot be edited to unsubscribe someone else.
 
 :::tip A ready-made subscription form
-The [Newsletter example](/full-example/newsletter.md) of the full template is this form as a working page, already pointed at your project. Open it from **Application Examples** on your project's `Settings` page and link it, or copy its form into your own page.
+The [Newsletter example](/full-example/newsletter.md) of the full template is this form as a working page, already pointed at your project. Open **Application Examples** on your project's `Settings` page, choose Newsletter on the first page of the template, and link that page, or copy its form into your own page.
 :::
 
 For more detailed information on all the parameters and options available with the [`subscribeNewsletter()`](/api-reference/email/README.md#subscribenewsletter) method, 
