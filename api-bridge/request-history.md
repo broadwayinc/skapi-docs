@@ -1,7 +1,9 @@
 
 # Fetching Request History
 
-Every call made through `forwardRequest()` is stored in your project so the result can be retrieved later, even if the original call returned before the third-party API responded, or if the page was reloaded mid-request.
+A `forwardRequest()` call made with `queue`, `poll` or `stream` is stored in your project so the result can be retrieved later, even if the original call returned before the third-party API responded, or if the page was reloaded mid-request. A call without any of them is answered directly and is not stored.
+
+The history is kept until you delete the project, which deletes it too. To delete a request sooner, set `expires` when you send it.
 
 Use [`forwardRequestHistory(params, fetchOptions)`](/api-reference/api-bridge/README.md#forwardrequesthistory) to list past requests for a given `url` and `method`:
 

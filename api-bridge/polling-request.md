@@ -1,7 +1,7 @@
 
 # Polling for the Result
 
-Because third-party APIs can take time to respond, `forwardRequest()` uses a queue-and-poll model. Every call is queued on the server and you can poll for the result.
+Because third-party APIs can take time to respond, `forwardRequest()` can use a queue-and-poll model: a call made with `queue`, `poll` or `stream` is queued on the server, and you can poll for the result.
 
 ## Automatic polling with `poll`
 
