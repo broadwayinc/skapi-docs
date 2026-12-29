@@ -13,6 +13,8 @@ You can host your application on skapi.com or on your own servers.
 
 The first step for web push notifications is to set up a service worker. In this guide, we use a file named `sw.js` in the project folder. The service worker handles incoming notifications and user interactions in the background, so notifications can still arrive even when the site is closed. This file must exist in your project and be registered correctly, or push notifications will not work.
 
+This is the shortest version. It shows a notification for every push; to stay quiet while the user is looking at your app, use the one in [When Your App Is Already Open](#when-your-app-is-already-open).
+
 ### sw.js
 ```js
 self.addEventListener('push', function(event) {
@@ -110,6 +112,90 @@ console.log("Subscription object:", subscription);
 // Send the subscription details to Skapi to store the user's push subscription
 await skapi.subscribeNotification(subscription.endpoint, subscription.keys);
 ```
+
+## When Your App Is Already Open
+
+The `sw.js` above shows a notification for every push, also while the user is looking at your app. A tab of your site and your installed app (PWA) in the same browser share one service worker, so a user with the tab in front still gets a notification, as if it came from the app they did not open.
+
+It is better to show the news inside the app while it is on screen, and leave the device notification for when it is not. Only the service worker knows which of the two it is, so the choice is made in `sw.js`:
+
+### sw.js
+```js
+// Safari requires a notification for every push, even while the app is open.
+const isSafari = /Safari\//.test(navigator.userAgent) && !/Chrome\/|Chromium\/|Edg\//.test(navigator.userAgent);
+
+self.addEventListener('push', function(event) {
+    const data = event.data.json();
+
+    event.waitUntil((async () => {
+        const windows = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+        const visible = windows.filter(w => w.visibilityState === 'visible');
+
+        // The app is on screen: every visible window gets the news.
+        // The window in front (or the first one) is asked to show the message.
+        const front = visible.find(w => w.focused) || visible[0];
+        for (const w of visible) {
+            w.postMessage({ type: 'push', data, show: w === front });
+        }
+
+        if (front && !isSafari) return;
+
+        // Each notification has a tag of its own, so one does not replace another.
+        const tag = String(Date.now());
+        await self.registration.showNotification(data.title, {
+            body: data.body,
+            icon: 'icon-192x192.png',
+            badge: 'icon-192x192.png',
+            tag
+        });
+
+        // Safari: the app has shown it already, so close it at once.
+        if (front) {
+            const shown = await self.registration.getNotifications({ tag });
+            shown.forEach(n => n.close());
+        }
+    })());
+});
+
+self.addEventListener('notificationclick', function(event) {
+    event.notification.close();
+    event.waitUntil((async () => {
+        // Bring an open window to the front, or open a new one.
+        const windows = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+        return windows[0] ? windows[0].focus() : clients.openWindow(self.location.origin);
+    })());
+});
+```
+
+### In your page
+```js
+navigator.serviceWorker.addEventListener('message', function(event) {
+    if (event.data?.type !== 'push') return;
+    const { data, show } = event.data;
+
+    // Mark that there is something new, in every open window.
+    document.querySelector('#news-dot').hidden = false;
+
+    // Show a message in the window the user is looking at.
+    if (show) {
+        const box = document.querySelector('#news-message');
+        box.textContent = data.title + ': ' + data.body;
+        box.hidden = false;
+        setTimeout(() => { box.hidden = true; }, 6000);
+    }
+});
+```
+
+```html
+<a href="/inbox.html">Inbox <span id="news-dot" hidden>●</span></a>
+<p id="news-message" role="status" hidden></p>
+```
+
+Add the listener as soon as your page loads, on every page of your app. A page without it would receive the news and show nothing.
+
+- **Open but hidden** (another tab in front, or the window minimized): the device notification is shown. Browsers require one here, and the user cannot see your app anyway.
+- **Different browsers on one device**, such as a tab in Chrome and the app installed from Edge, do not share a service worker. Each one decides for itself.
+- **Skapi does not know what is on the user's screen.** It sends the push to every device the user registered. The exception is a [`postRealtime()`](/api-reference/realtime/README.md#postrealtime) notification without `config.always`: it is sent only when the user is not connected to realtime.
 
 ## Unsubscribing to Notifications
 
@@ -231,6 +317,7 @@ self.addEventListener('push', function(event) {
         data: { record_id: data.record_id || null, reference: data.reference || null }
     };
 
+    // To show nothing while your app is on screen, see "When Your App Is Already Open" above.
     event.waitUntil(
         self.registration.showNotification(data.title, options)
     );

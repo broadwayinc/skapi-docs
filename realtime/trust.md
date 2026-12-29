@@ -115,7 +115,8 @@ self.addEventListener('push', (event) => {
         const staff = data.sender_type === 'admin' || data.sender_type === 'owner';
 
         // A user on the mute list (kept by the page in IndexedDB or a cache) still gets a
-        // notification shown, because browsers require one per push, but folded into one quiet entry.
+        // notification shown, because browsers require one while your app is not on screen, but
+        // folded into one quiet entry.
         if (data.sender_type === 'user' && await isMuted(data.sender)) {
             return self.registration.showNotification('New messages', {
                 tag: 'muted', renotify: false, silent: true,
@@ -132,6 +133,8 @@ self.addEventListener('push', (event) => {
     })());
 });
 ```
+
+To show the news inside your app instead while it is on screen, see [When Your App Is Already Open](/notification/send-notifications.md#when-your-app-is-already-open).
 
 The `[Official]` prefix is added by your app from `sender_type`, so no user can produce it. A user who writes "[Official]" in their own title still arrives with `sender_type: "user"`.
 
