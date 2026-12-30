@@ -10,6 +10,12 @@ Fix:
 - **A page asked for by its own `startKey` is not kept.** The SDK held on to every such page until the page was closed, so an app that reads long lists that way again and again used more and more memory.
 - **Two identical `getUniqueId()` calls at the same moment both answer.** The second one could return empty ids.
 
+Backend (ships with the API, not the SDK):
+
+- **`getTags()` lists only the tags the caller may read.** Tags are listed, and counted in `number_of_records`, from the records in the access groups the caller may read. Until now every caller got every tag of the project. The project owner still does. See [Who can read tag information](/database/tags.html#who-can-read-tag-information).
+- **`getTags({ tag, condition: '>=' })` with no `table` is a 'starts with' search** in every table. It returned the exact tag only.
+- **A record moved to another table no longer leaves its tags counted in the old one.**
+
 **2.9.8**
 
 Fix:

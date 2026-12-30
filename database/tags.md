@@ -150,14 +150,19 @@ skapi.getTags({ condition: '>=' }); // Error: "table" or "tag" is required for c
 
 ### Who can read tag information
 
-Anyone can read tag information, signed in or not: the listing is served to any caller that knows the project ID.
+`getTags()` lists the tags of the records whose access group the caller may read, and `number_of_records` counts those records only:
+
+| Caller | Tags listed |
+| --- | --- |
+| Not signed in | Tags of `public` records. |
+| Signed in | Tags of records in every access group up to the user's own. |
+| Admin (access group 90 to 99) | Tags of records in every numbered access group. |
+| The project owner | Every tag, `private` records included. |
+
+A tag that only `private` records carry is listed to the project owner alone, also when the private record is the caller's own.
 
 :::warning
-The tag listing is **not** filtered by access group, and cannot be.
-A tag is stored as one row keyed by the tag and the table name, with the access group left out of the key, so `number_of_records` counts the records in every access group together.
-Any caller reads the whole project's tag vocabulary, including tags carried only by `private` or `admin` records, and their cross group counts.
-
-The records themselves stay gated: a tag tells a signed in user that records exist, not what is in them. Still, treat a tag name as visible to anyone, and do not encode anything sensitive in one.
+Table names, index names and unique IDs are **not** filtered this way. Do not put anything sensitive in one.
 :::
 
 For more detailed information on all the parameters and options available with the [`getTags()`](/api-reference/database/README.md#gettags) method, 

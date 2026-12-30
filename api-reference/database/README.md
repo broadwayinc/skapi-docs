@@ -585,9 +585,8 @@ When you already know the exact name, give both `table` and `tag` and omit `cond
 
 **No sign-in required**: served to any caller that knows the project ID.
 
-The listing is **not** filtered by access group, for any caller.
-A tag row is stored keyed by tag and table name with the access group left out, so `number_of_records` counts the records in every group together.
-Any caller allowed to read this listing reads the project's entire tag vocabulary, tags carried only by private or admin records included. The records behind it stay gated, but a tag name is visible to every signed in user.
+The tags of the records whose access group the caller may read are listed, and `number_of_records` counts those records only: `public` for a caller that is not signed in, up to the user's own access group for a signed in user, every numbered group for an admin (90 to 99).
+Tags carried only by private records are listed to the project owner alone. See [Who can read tag information](/database/tags.html#who-can-read-tag-information).
 
 See [DatabaseResponse](/api-reference/data-types/README.md#databaseresponse)
 
