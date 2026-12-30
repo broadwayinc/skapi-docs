@@ -127,7 +127,7 @@ Reserved names are limited to: `$uploaded`, `$updated`, `$referenced_count`, `$u
 `index.value` (string) rules:
 
 - Maximum length: 256 characters
-- Empty string is allowed
+- Must not be empty: the server refuses an empty string
 - Control characters and sentinel `􏿿` are not allowed
 
 `index.value` (number) rules:
@@ -135,6 +135,19 @@ Reserved names are limited to: `$uploaded`, `$updated`, `$referenced_count`, `$u
 - Range: `-4503599627370496` to `4503599627370496` (plus or minus 2<sup>52</sup>), both ends included. A number outside the range is refused with `INVALID_PARAMETER`.
 - Decimals are allowed, negative ones included. A number keeps the precision of a JavaScript number, about 15 to 17 significant digits in total, so the larger the whole part, the fewer decimals survive. Between 2<sup>51</sup> and 2<sup>52</sup> only `.5` is left, and at 2<sup>52</sup> none.
 - `NaN` and `Infinity` are not allowed.
+- To index something larger, such as an ID with more than 15 digits, use a string. A string is sorted as text: fill numbers up with zeros to the same length if their order matters.
+
+The limits of a number, with skapi-js:
+
+| Value | Result |
+| --- | --- |
+| `4503599627370496`, `-4503599627370496` | Saved. The highest and lowest number. |
+| `4503599627370497`, `Number.MAX_SAFE_INTEGER`, `1e21` | Refused with `INVALID_PARAMETER`. |
+| `4503599627370495.5` | Saved with its `.5`. |
+| `4503599627370495.7` | JavaScript itself makes it `4503599627370495.5`. |
+| `0.1`, `1 / 3`, `1e-7`, `5e-324` | Saved with every digit JavaScript has. |
+
+`total_number` and `average_number` of [`getIndexes()`](/api-reference/database/README.md#getindexes) are not bound by this range: the server adds up exactly, to 18 decimals. A total above `9007199254740991` loses its last digits when JavaScript reads it.
 :::
 
 :::warning Negative decimals before skapi-js 2.2.22
