@@ -159,7 +159,7 @@ skapi.getTags({ condition: '>=' }); // Error: "table" or "tag" is required for c
 | Admin (access group 90 to 99) | Tags of records in every numbered access group, and of the `private` records the admin may read. |
 | The project owner | Every tag, everyone's `private` records included. |
 
-Private records that can only be read through a record they reference are not counted.
+Private records that can only be read through a record they reference are not counted, and records for [subscribers](/database/subscription.html) only for admins and the project owner.
 
 Each tag comes with one counter per access group, so you know which group to ask [`getRecords()`](/api-reference/database/README.md#getrecords) for:
 

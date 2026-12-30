@@ -418,6 +418,8 @@ The only condition it accepts is `order.condition`, described in [Querying index
 | Admin (access group 90 to 99) | Records in every numbered access group, and the `private` records the admin may read. |
 | The project owner | Every record, everyone's `private` records included. |
 
+Records for [subscribers](/database/subscription.html) are counted only for admins and the project owner, and private records that can only be read through a record they reference are not counted.
+
 The numbers of an index are over all of these records. `access_groups` has the same numbers for each access group, so you know which group to ask [`getRecords()`](/api-reference/database/README.md#getrecords) for:
 
 ```js
