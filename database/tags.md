@@ -150,16 +150,34 @@ skapi.getTags({ condition: '>=' }); // Error: "table" or "tag" is required for c
 
 ### Who can read tag information
 
-`getTags()` lists the tags of the records whose access group the caller may read, and `number_of_records` counts those records only:
+`getTags()` lists the tags of the records whose access group the caller may read, and counts those records only:
 
 | Caller | Tags listed |
 | --- | --- |
 | Not signed in | Tags of `public` records. |
-| Signed in | Tags of records in every access group up to the user's own. |
-| Admin (access group 90 to 99) | Tags of records in every numbered access group. |
-| The project owner | Every tag, `private` records included. |
+| Signed in | Tags of records in every access group up to the user's own, and of the user's own `private` records. |
+| Admin (access group 90 to 99) | Tags of records in every numbered access group, and of the admin's own `private` records. |
+| The project owner | Every tag, everyone's `private` records included. |
 
-A tag that only `private` records carry is listed to the project owner alone, also when the private record is the caller's own.
+A record that another user shared with [`grantPrivateRecordAccess()`](/api-reference/database/README.md#grantprivateaccess) does not add its tags to the list.
+
+Each tag comes with one counter per access group, so you know which group to ask [`getRecords()`](/api-reference/database/README.md#getrecords) for:
+
+```js
+skapi.getTags({ table: 'MyTable', tag: 'Rock' }).then(response => {
+    console.log(response.list[0]);
+    // {
+    //     table: 'MyTable',
+    //     tag: 'Rock',
+    //     number_of_records: 6,
+    //     number_of_records_in_access_group_public: 3,
+    //     number_of_records_in_access_group_authorized: 2,
+    //     number_of_records_in_access_group_private: 1 // your own
+    // }
+})
+```
+
+`number_of_records` is the sum of the counters. A group without records with that tag has no counter. Other groups are named by their two digits, such as `number_of_records_in_access_group_05`, and group `99` is `number_of_records_in_access_group_admin`.
 
 :::warning
 Table names, index names and unique IDs are **not** filtered this way. Do not put anything sensitive in one.

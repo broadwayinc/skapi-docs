@@ -12,7 +12,7 @@ Fix:
 
 Backend (ships with the API, not the SDK):
 
-- **`getTags()` lists only the tags the caller may read.** Tags are listed, and counted in `number_of_records`, from the records in the access groups the caller may read. Until now every caller got every tag of the project. The project owner still does. See [Who can read tag information](/database/tags.html#who-can-read-tag-information).
+- **`getTags()` lists only the tags the caller may read**, and counts only those records: the access groups the caller may read and the caller's own private records. Until now every caller got every tag of the project. The project owner still does. See [Who can read tag information](/database/tags.html#who-can-read-tag-information).
 - **`getTags({ tag, condition: '>=' })` with no `table` is a 'starts with' search** in every table. It returned the exact tag only.
 - **A record moved to another table no longer leaves its tags counted in the old one.**
 

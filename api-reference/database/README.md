@@ -585,8 +585,8 @@ When you already know the exact name, give both `table` and `tag` and omit `cond
 
 **No sign-in required**: served to any caller that knows the project ID.
 
-The tags of the records whose access group the caller may read are listed, and `number_of_records` counts those records only: `public` for a caller that is not signed in, up to the user's own access group for a signed in user, every numbered group for an admin (90 to 99).
-Tags carried only by private records are listed to the project owner alone. See [Who can read tag information](/database/tags.html#who-can-read-tag-information).
+The tags of the records whose access group the caller may read are listed: `public` for a caller that is not signed in, up to the user's own access group and the user's own private records for a signed in user, every numbered group for an admin (90 to 99), and every tag for the project owner.
+Each tag comes with a count per access group, and `number_of_records` is their sum. See [Who can read tag information](/database/tags.html#who-can-read-tag-information).
 
 See [DatabaseResponse](/api-reference/data-types/README.md#databaseresponse)
 
