@@ -387,7 +387,7 @@ Then you can fetch information about the **"Vote.Beer"** index in the **"VoteBoa
 
 ```js
 skapi.getIndexes({
-    table: 'VoteBoard', // Table name is required
+    table: 'VoteBoard', // Table name
     index: 'Vote.Beer' // index name
 }).then(response => {
     console.log(response.list[0]); // index information of "Vote.Beer"
@@ -410,11 +410,16 @@ skapi.getIndexes({
 });
 ```
 
-`table` is **required**, so unlike [`getTables()`](/api-reference/database/README.md#gettables) and [`getTags()`](/api-reference/database/README.md#gettags) there is no no-argument form:
-a call without `table` is rejected with `"table" is required.`
+Leave out `table` to search the indexes of every table. The result has one entry for each table that has the index, each with its own `table` and numbers:
 
 ```js
-skapi.getIndexes({ index: 'Vote.Beer' }); // Error: "table" is required.
+skapi.getIndexes({ index: 'Vote.Beer' }).then(response => {
+    console.log(response.list); // "Vote.Beer" of every table that has it
+});
+
+skapi.getIndexes({ index: 'Vote.' }); // What is nested under "Vote", in every table
+
+skapi.getIndexes(); // Every index of every table
 ```
 
 [`getIndexes()`](/api-reference/database/README.md#getindexes) has no top level `condition`.

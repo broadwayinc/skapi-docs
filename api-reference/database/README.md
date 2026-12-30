@@ -497,9 +497,9 @@ See [Table](/api-reference/data-types/README.md#table)
 
 ```ts
 getIndexes(
-    query: {
-        table: string;
-        /** Omitted: PREFIX, lists every index of the table. */
+    query?: {
+        table?: string; // Omitted: the indexes of every table.
+        /** Omitted: PREFIX, lists every index of the table, or of every table. */
         /** A name with no trailing '.': EXACT match on that index name. */
         /** A name ending in '.': PREFIX, lists the children of that compound index. ('Band.' lists 'Band.name', 'Band.year') */
         index?: string; // 1..256 characters for custom names, where / ! * # % each count as 3; blocks control chars and sentinel U+10FFFF, cannot start with '$'.
@@ -515,12 +515,15 @@ getIndexes(
 ): Promise<DatabaseResponse<Index>>
 ```
 
-`table` is **required**, so there is no no-argument form.
+Without `table` the indexes of every table are searched, in the same ways. An index of the same name in two tables is two entries, each with its own `table` and numbers.
+
 [`getIndexes()`](/api-reference/database/README.md#getindexes) has no top level `condition` either.
 The only condition is `order.condition`, and it **requires** `order.value`: a query that sets `order.condition` without `order.value` is rejected.
 
 | Call | Result |
 | --- | --- |
+| `getIndexes()` | Every index of every table, ordered by table and name. |
+| `getIndexes({ index: 'Band' })` | The index `'Band'` of each table that has one. Every call below works without `table` as well. |
 | `getIndexes({ table: 't' })` | Every index of table `'t'`. |
 | `getIndexes({ table: 't', index: 'Band' })` | Exact match on index `'Band'`. |
 | `getIndexes({ table: 't', index: 'Band.' })` | Prefix: the children of the compound index, so `Band.name` and `Band.year`. |
@@ -530,7 +533,6 @@ The only condition is `order.condition`, and it **requires** `order.value`: a qu
 | `getIndexes({ table: 't', order: { by: 'index_name' } })` | Every index of table `'t'`, ordered by name. |
 | `getIndexes({ table: 't', order: { by: 'total_number' } })` | The whole partition, ordered by that attribute. |
 | `order.condition` without `order.value` | Error. |
-| No `table` | Error: `"table" is required.` |
 
 While you are hunting for an index whose exact spelling you do not know, order by `index_name` and pass `gte` instead of a bare `order.value`: it is a prefix search, so it also surfaces the related entries an exact match would silently miss.
 `lte` searches from the other end: it matches the name segment right under `index`, or the first segment when `index` is omitted, by how it **ends**. See [Searching index names](/database/indexing.html#searching-index-names).
