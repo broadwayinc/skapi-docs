@@ -122,7 +122,7 @@ skapi.getTags().then(response=>{
 })
 ```
 
-Given only a `tag` and no `table`, the same `>=` default runs across the whole project, so the call finds that tag in every table that uses it:
+Given only a `tag` and no `table`, the tag is matched **exactly** across the whole project, so the call finds that tag in every table that uses it:
 
 ```js
 skapi.getTags({
@@ -140,6 +140,7 @@ So the combinations are:
 - `table` and `tag`: an exact match on that tag in that table.
 - `table`, `tag` and `condition: '>='`: every tag in that table whose name starts with the value.
 - `table`, `tag` and `condition: '<='`: every tag in that table whose name ends with the value.
+- `tag` and `condition: '>='`, with no `table`: every tag whose name starts with the value, in every table.
 - `tag` and `condition: '<='`, with no `table`: every tag whose name ends with the value, in every table.
 - `condition` with neither `table` nor `tag`: rejected with `"table" or "tag" is required for condition.`
 
@@ -199,6 +200,6 @@ skapi.getTags({
 })
 ```
 
-Leave `table` out to search every table at once: the call then returns the tags that end with the value, in each table they appear in.
+Leave `table` out to search every table at once, with `>=` as well as with `<=`: the call then returns the tags that start or end with the value, in each table they appear in.
 
 An 'ends with' search reads each tag from its last character backwards, and the results come back in that order. `fetchOptions.ascending` still applies, but it orders by that reversed reading rather than by the tag itself, so sort the returned list yourself if you need it ordered by tag.

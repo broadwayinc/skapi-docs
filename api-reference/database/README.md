@@ -553,8 +553,8 @@ getTags(
     query?: {
         table?: string; // 1..256 characters, where / ! * # % each count as 3. Blocks control chars and sentinel U+10FFFF.
         tag?: string; // 1..256 characters, where / ! * # % each count as 3. Blocks control chars and sentinel U+10FFFF.
-        /** Default when omitted: EXACT match on the tag when BOTH 'table' and 'tag' are given, otherwise '>=' (prefix). */
-        /** 'gte' / '>=' is a prefix search. */
+        /** Default when omitted: EXACT match on the tag when 'tag' is given, in 'table' or in every table. With 'table' alone: every tag in it. */
+        /** 'gte' / '>=' is a prefix search: tags starting with the given value, in 'table', or in every table when 'table' is omitted. */
         /** 'lte' / '<=' is a suffix search: tags ending with the given value, in 'table', or in every table when 'table' is omitted. */
         condition?: 'gt' | 'gte' | 'lt' | 'lte' | 'eq' | '>' | '>=' | '<' | '<=' | '=';
     },
@@ -564,7 +564,7 @@ getTags(
 
 When `condition` is omitted and **both** `table` and `tag` are given, the tag is matched **exactly**.
 When only `table` is given, the omitted `condition` defaults to `>=`, a prefix search, so the call lists every tag in that table.
-When only `tag` is given, that same `>=` default searches every table, so the call finds that tag across the whole project.
+When only `tag` is given, the tag is matched **exactly** in every table, so the call finds that tag across the whole project.
 When neither `table` nor `tag` is given, every tag in the project is returned, ordered by record count, descending.
 
 | Call | Result |
@@ -575,6 +575,7 @@ When neither `table` nor `tag` is given, every tag in the project is returned, o
 | `getTags({ tag: 'g' })`, with no `table` | Tag `'g'` across all tables. |
 | `getTags({ table: 't', tag: 'g', condition: 'gte' })` | Prefix: every tag in `'t'` starting with `'g'`. |
 | `getTags({ table: 't', tag: 'g', condition: 'lte' })` | Suffix: every tag in `'t'` ending with `'g'`. |
+| `getTags({ tag: 'g', condition: 'gte' })`, with no `table` | Prefix: every tag starting with `'g'`, in every table. |
 | `getTags({ tag: 'g', condition: 'lte' })`, with no `table` | Suffix: every tag ending with `'g'`, in every table. |
 | `getTags({ condition: 'gte' })`, with neither `table` nor `tag` | Error: `"table" or "tag" is required for condition.` |
 
