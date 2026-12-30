@@ -407,17 +407,38 @@ skapi.getIndexes({ index: 'Vote.Beer' }); // Error: "table" is required.
 [`getIndexes()`](/api-reference/database/README.md#getindexes) has no top level `condition`.
 The only condition it accepts is `order.condition`, described in [Querying index value](#querying-index-value) below.
 
-### Who can read index information
+### Index information by access group
 
-Anyone can read index information, signed in or not: the listing is served to any caller that knows the project ID.
+`getIndexes()` counts the records the caller may read, and lists the index names those records have:
 
-:::warning
-The index listing is **not** filtered by access group, and cannot be.
-An index is stored as one row keyed by the table and index name, with the access group left out of the key, so `number_of_records`, `total_number`, `average_number`, `total_bool` and the rest are aggregates over **every** access group in that table, including the records a given caller could never read.
-Any caller reads the whole project's index vocabulary.
+| Caller | Records counted |
+| --- | --- |
+| Not signed in | `public` records. |
+| Signed in | Records in every access group up to the user's own, and the `private` records the user may read: their own and those shared with them. |
+| Admin (access group 90 to 99) | Records in every numbered access group, and the `private` records the admin may read. |
+| The project owner | Every record, everyone's `private` records included. |
 
-The records themselves stay gated, but an index name, and any average or total computed from private values, is visible to every signed in user. An index whose very existence is sensitive does not belong in a table those users can list.
-:::
+The numbers of an index are over all of these records. `access_groups` has the same numbers for each access group, so you know which group to ask [`getRecords()`](/api-reference/database/README.md#getrecords) for:
+
+```js
+skapi.getIndexes({ table: 'MyTable', index: 'Year' }).then(response => {
+    console.log(response.list[0]);
+    // {
+    //     table: 'MyTable',
+    //     index: 'Year',
+    //     number_of_records: 3,
+    //     number_count: 3,
+    //     total_number: 6030,
+    //     average_number: 2010,
+    //     access_groups: {
+    //         public: { number_of_records: 2, number_count: 2, total_number: 4010, average_number: 2005 },
+    //         private: { number_of_records: 1, number_count: 1, total_number: 2020, average_number: 2020 }
+    //     }
+    // }
+})
+```
+
+The groups are named `public`, `authorized`, `admin` and `private`, and the others by their two digits, such as `'05'`. A group without records with that index is left out.
 
 For more detailed information on all the parameters and options available with the [`getIndexes()`](/api-reference/database/README.md#getindexes) method, 
 please refer to the API Reference below:

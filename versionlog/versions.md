@@ -12,8 +12,12 @@ Fix:
 
 Backend (ships with the API, not the SDK):
 
-- **`getTags()` lists only the tags the caller may read**, and counts only those records: the access groups the caller may read and the caller's own private records. Until now every caller got every tag of the project. The project owner still does. See [Who can read tag information](/database/tags.html#who-can-read-tag-information).
+- **`getTags()` lists only the tags the caller may read**, and counts only those records: the access groups the caller may read and the private records that are the caller's own or shared with them. Until now every caller got every tag of the project. The project owner still does. See [Who can read tag information](/database/tags.html#who-can-read-tag-information).
 - **`getTags({ tag, condition: '>=' })` with no `table` is a 'starts with' search** in every table. It returned the exact tag only.
+- **`getIndexes()` counts only the records the caller may read** in the same way, and gives the numbers of each access group in `access_groups`. The project owner still gets every record.
+- **A private listing can be searched.** `getRecords()` on a table's `private` group finds the user's own private records and those shared with them by `tag`, by `index` and by both. For anyone but the project owner and admins these searches returned an empty list. A record that was made private after it was created is listed too.
+- **Counts stay exact.** The counts of tables, tags, indexes and references no longer change when the server handles the same change twice or in another order.
+- **A record can have as many tags as fit into it.** A record with thousands of tags was saved, but not all its tags could be found. All data and tags of a record together can take 400 KB.
 - **A record moved to another table no longer leaves its tags counted in the old one.**
 
 **2.9.8**

@@ -537,9 +537,8 @@ While you are hunting for an index whose exact spelling you do not know, order b
 
 **No sign-in required**: served to any caller that knows the project ID.
 
-The listing is **not** filtered by access group, for any caller.
-An index row is stored keyed by table and index name with the access group left out, so one row aggregates every group: `number_of_records`, `total_number`, `average_number` and the rest span the whole table, private and admin records included.
-Any caller allowed to read this listing reads the project's entire index vocabulary. The records behind it stay gated.
+Only records in the access groups the caller may read are counted: `public` for a caller that is not signed in, up to the user's own access group and the private records the user may read for a signed in user, every numbered group for an admin (90 to 99), and every record for the project owner.
+`access_groups` has the same numbers for each of those groups. See [Index information by access group](/database/indexing.html#index-information-by-access-group).
 
 See [DatabaseResponse](/api-reference/data-types/README.md#databaseresponse)
 
@@ -585,7 +584,7 @@ When you already know the exact name, give both `table` and `tag` and omit `cond
 
 **No sign-in required**: served to any caller that knows the project ID.
 
-The tags of the records whose access group the caller may read are listed: `public` for a caller that is not signed in, up to the user's own access group and the user's own private records for a signed in user, every numbered group for an admin (90 to 99), and every tag for the project owner.
+The tags of the records whose access group the caller may read are listed: `public` for a caller that is not signed in, up to the user's own access group and the private records the user may read for a signed in user, every numbered group for an admin (90 to 99), and every tag for the project owner.
 Each tag comes with a count per access group, and `number_of_records` is their sum. See [Who can read tag information](/database/tags.html#who-can-read-tag-information).
 
 See [DatabaseResponse](/api-reference/data-types/README.md#databaseresponse)
