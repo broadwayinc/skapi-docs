@@ -101,6 +101,8 @@ See [DatabaseResponse](/api-reference/data-types/README.md#databaseresponse)
 
 See [Newsletter](/api-reference/data-types/README.md#newsletter)
 
+The `url` of a newsletter that needs a sign-in works for 1 hour. See [Fetching Sent Emails](/email/newsletters.md#fetching-sent-emails).
+
 
 ## newsletterGroupEndpoint
 

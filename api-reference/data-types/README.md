@@ -406,7 +406,8 @@ type Newsletter = {
      */
     bounced: string;
     /**
-     * Url of the message html.
+     * Url of the message html.<br>
+     * For a newsletter that needs a sign-in it works for 1 hour: call getNewsletters() again for a new one.
      */
     url: string;
     /** Number users delivered */

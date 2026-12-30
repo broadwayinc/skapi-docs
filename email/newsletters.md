@@ -580,6 +580,11 @@ By default, it fetches all the public newsletters from the database in descendin
 
 In the newsletter object, the `url` is the URL of the html file of the newsletter. You can use the URL to fetch the newsletter content.
 
+- A public newsletter, or one of a named group with restriction `0`, has a permanent URL that anyone can open.
+- A newsletter that needs a sign-in (`'authorized'`, an access group, or a named group with restriction `1` or higher) has a URL that works for 1 hour. Do not store it: call `getNewsletters()` again for a new one.
+
+Attachments and images inside a newsletter stay open to anyone who has their address, because e-mail programs cannot sign in.
+
 ```js
 skapi.getNewsletters().then(newsletters => {
     // newsletters.list is an array of newsletters
