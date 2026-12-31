@@ -1,6 +1,11 @@
 # Version History
 
-### Current version: 2.9.11
+### Current version: 2.9.12
+
+**2.9.12**
+
+- **`getTables()` tells when a table last changed.** `last_updated` is the time a record in the table was last added, edited, moved to another access group, or deleted. See [When a table last changed](/database/table-info.html#when-a-table-last-changed).
+- **`getTags()` can list the least used tags first.** Without `table` and `tag` it ignored `ascending: true` and always gave the most used tags first. Nothing changes when you do not set it.
 
 **2.9.11**
 

@@ -485,7 +485,8 @@ When you already know the exact name, omitting `condition` is the exact match yo
 
 Table **names** are never filtered by access group: every table in the project is listed.
 The per access group record counters are filtered to the caller: `number_of_records_in_access_group_public` for everyone, the counters up to and including the caller's own access group for a signed in user, every numbered counter (`number_of_records_in_access_group_admin` included) for admins and the project owner, and `number_of_records_in_access_group_private` for the project owner only.
-`number_of_records` and `size` are **not** filtered and stay totals over every access group, so `number_of_records` is normally larger than the counters you can see add up to.
+Each table comes with `last_updated`, when a record in it last changed. See [When a table last changed](/database/table-info.html#when-a-table-last-changed).
+`number_of_records`, `size` and `last_updated` are **not** filtered and stay totals over every access group, so `number_of_records` is normally larger than the counters you can see add up to.
 See [Table Information](/database/table-info.md).
 
 See [DatabaseResponse](/api-reference/data-types/README.md#databaseresponse)
@@ -566,11 +567,12 @@ getTags(
 When `condition` is omitted and **both** `table` and `tag` are given, the tag is matched **exactly**.
 When only `table` is given, the omitted `condition` defaults to `>=`, a prefix search, so the call lists every tag in that table.
 When only `tag` is given, the tag is matched **exactly** in every table, so the call finds that tag across the whole project.
-When neither `table` nor `tag` is given, every tag in the project is returned, ordered by record count, descending.
+When neither `table` nor `tag` is given, every tag in the project is returned, ordered by record count, descending. With `ascending: true` in `fetchOptions` the least used tags come first.
 
 | Call | Result |
 | --- | --- |
 | `getTags()`, `getTags({})` | Every tag in the project, ordered by record count, descending. |
+| `getTags({}, { ascending: true })` | Every tag in the project, the least used first. |
 | `getTags({ table: 't' })` | Every tag in table `'t'`. |
 | `getTags({ table: 't', tag: 'g' })` | Exact match on tag `'g'` in table `'t'`. |
 | `getTags({ tag: 'g' })`, with no `table` | Tag `'g'` across all tables. |

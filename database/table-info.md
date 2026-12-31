@@ -1,7 +1,7 @@
 # Table Information
 
 Skapi tracks all tables in your database.
-Use [`getTables()`](/api-reference/database/README.md#gettables) to retrieve table names, record counts, and table sizes.
+Use [`getTables()`](/api-reference/database/README.md#gettables) to retrieve table names, record counts, table sizes, and when a table last changed.
 
 You can fetch the full table list like this:
 
@@ -30,6 +30,23 @@ The per access group record counters are filtered to the caller:
 `number_of_records` and `size` are **not** filtered.
 Both are totals over every access group in the table, so `number_of_records` is normally larger than the counters you can see add up to.
 
+### When a table last changed
+
+`last_updated` is the time, as a 13 digit timestamp, when a record in the table was last added, edited, moved to another access group, or deleted.
+It lets you keep data you fetched and fetch again only when something changed:
+
+```js
+let table = (await skapi.getTables({ table: 'my_collection' })).list[0];
+
+if (!table.last_updated || table.last_updated > lastFetched) {
+    // something changed since: fetch the records again
+}
+```
+
+It counts changes in every access group, like `number_of_records` and `size`, and everyone who can read those can read it.
+It follows a change within a few seconds, so when you compare it with your own time, allow for a minute.
+A table that has not changed since December 31, 2026 has no `last_updated` until its next change.
+
 ### Querying tables
 
 To retrieve information for a specific table, pass an existing table name:
@@ -43,6 +60,7 @@ skapi.getTables({
     //     table: 'my_collection';
     //     number_of_records: string;
     //     size: number;
+    //     last_updated?: number;
     //     number_of_records_in_access_group_public?: number;
     //     number_of_records_in_access_group_private?: number;
     //     number_of_records_in_access_group_authorized?: number;

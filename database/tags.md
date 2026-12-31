@@ -122,6 +122,14 @@ skapi.getTags().then(response=>{
 })
 ```
 
+Set `ascending: true` in the fetch options to list the least used tags first:
+
+```js
+skapi.getTags({}, { ascending: true }).then(response=>{
+    console.log(response); // Every tag in the project, least used tag first
+})
+```
+
 Given only a `tag` and no `table`, the tag is matched **exactly** across the whole project, so the call finds that tag in every table that uses it:
 
 ```js
@@ -134,7 +142,7 @@ skapi.getTags({
 
 So the combinations are:
 
-- neither `table` nor `tag`: every tag in the project, ordered by record count, descending.
+- neither `table` nor `tag`: every tag in the project, ordered by record count, descending (ascending with `ascending: true`).
 - `table` alone: every tag in that table.
 - `tag` alone: that tag across all tables.
 - `table` and `tag`: an exact match on that tag in that table.

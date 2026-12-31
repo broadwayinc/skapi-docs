@@ -918,6 +918,7 @@ type Table = {
     table: string;
     number_of_records: string;
     size: number;
+    last_updated?: number; // when a record in the table last changed, 13 digit timestamp
     number_of_records_in_access_group_public?: number;
     number_of_records_in_access_group_private?: number;
     number_of_records_in_access_group_authorized?: number;
