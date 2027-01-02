@@ -1,6 +1,14 @@
 # Version History
 
-### Current version: 2.9.12
+### Current version: 2.9.13
+
+**2.9.13**
+
+- **Security fix for programs that sign in several users at once.** Identical requests sent at the same moment share one answer. They now do so only within one `Skapi` instance. Before, two instances in one program shared it too, so a user could get the answer meant for another user, private records included. Update if your Node.js program keeps an instance for each of several users. A web page with one signed-in user was not affected, and no code has to change.
+
+Backend (ships with the API, not the SDK):
+
+- **The text of a stored file is given only to those who may read the file.** Reading a file's text or a spreadsheet's cells on the server now follows the access group of the file, like its link does.
 
 **2.9.12**
 
